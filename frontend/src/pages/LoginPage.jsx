@@ -1,17 +1,28 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthPageLayout from '../components/AuthPageLayout.jsx';
 import PasswordField from '../components/PasswordField.jsx';
 import TextField from '../components/TextField.jsx';
+import useAuth from '../hooks/useAuth.js';
 import { isValidEmail } from '../utils/authValidation.js';
 
+function getSafeReturnPath(path) {
+  return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//')
+    ? path
+    : '/account';
+}
+
 function LoginPage() {
+  const { authError, clearAuthError, login } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
-  const [message, setMessage] = useState('');
+  const [apiError, setApiError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     const nextErrors = {};
 
@@ -26,11 +37,22 @@ function LoginPage() {
     }
 
     setErrors(nextErrors);
-    setMessage(
-      Object.keys(nextErrors).length === 0
-        ? 'This is a demo. You are not signed in and no account data was sent.'
-        : '',
-    );
+    setApiError('');
+    clearAuthError();
+
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await login({ email: email.trim(), password });
+      navigate(getSafeReturnPath(location.state?.from), { replace: true });
+    } catch (error) {
+      setApiError(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -50,7 +72,8 @@ function LoginPage() {
           onChange={(event) => {
             setEmail(event.target.value);
             setErrors((current) => ({ ...current, email: '' }));
-            setMessage('');
+            setApiError('');
+            clearAuthError();
           }}
           placeholder="you@example.com"
           autoComplete="email"
@@ -64,7 +87,8 @@ function LoginPage() {
           onChange={(event) => {
             setPassword(event.target.value);
             setErrors((current) => ({ ...current, password: '' }));
-            setMessage('');
+            setApiError('');
+            clearAuthError();
           }}
           placeholder="Enter your password"
           autoComplete="current-password"
@@ -75,8 +99,12 @@ function LoginPage() {
             Forgot password?
           </Link>
         </div>
-        <button className="button-link auth-submit" type="submit">Sign in</button>
-        {message && <p className="form-message" role="status">{message}</p>}
+        <button className="button-link auth-submit" type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Signing in…' : 'Sign in'}
+        </button>
+        {(apiError || authError) && (
+          <p className="auth-api-error" role="alert">{apiError || authError}</p>
+        )}
         <p className="auth-switch">
           New to the platform? <Link to="/register">Create an account</Link>
         </p>
