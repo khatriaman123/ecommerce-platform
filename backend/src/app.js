@@ -6,6 +6,7 @@ import healthRoutes from './routes/health.routes.js';
 import orderRoutes from './routes/order.routes.js';
 import { createPaymentRouter } from './routes/payment.routes.js';
 import { createPaymentController } from './controllers/payment.controller.js';
+import { getCorsOrigin } from './config/environment.js';
 import productRoutes from './routes/product.routes.js';
 import wishlistRoutes from './routes/wishlist.routes.js';
 import {
@@ -16,8 +17,12 @@ import {
 const app = express();
 const paymentController = createPaymentController();
 
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  origin: getCorsOrigin(),
 }));
 app.post(
   '/api/payments/razorpay/webhook',

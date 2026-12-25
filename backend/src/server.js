@@ -1,16 +1,25 @@
 import 'dotenv/config';
 import { connectDB } from './config/db.js';
-import { getJwtConfig } from './config/jwt.js';
+import { validateEnvironment } from './config/environment.js';
 import app from './app.js';
 
-const port = process.env.PORT || 5000;
-
 async function startServer() {
+  let configuration;
   try {
-    getJwtConfig();
+    configuration = validateEnvironment();
+  } catch (error) {
+    const message = error instanceof Error
+      ? error.message
+      : 'Deployment configuration is invalid.';
+    console.error(`Backend configuration validation failed: ${message}`);
+    process.exit(1);
+    return;
+  }
+
+  try {
     await connectDB();
-    app.listen(port, () => {
-      console.log(`Backend listening on port ${port}`);
+    app.listen(configuration.port, '0.0.0.0', () => {
+      console.log(`Backend listening on port ${configuration.port}`);
     });
   } catch (error) {
     const errorName = error instanceof Error ? error.name : 'UnknownError';
