@@ -2848,6 +2848,60 @@
   margin-top: 1rem;
 }
 
+.checkout-payment-retry {
+  margin: -0.5rem 0 1rem;
+}
+
+.order-history-payment {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.order-history-payment p {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  color: #4c5359;
+  font-size: 0.8rem;
+}
+
+.order-history-payment p + p {
+  color: #777a75;
+  font-size: 0.72rem;
+}
+
+.order-payment-retry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid #e8e4dc;
+  border-radius: 0.75rem;
+  background: #ffffff;
+}
+
+.order-payment-retry p {
+  flex: 1 1 18rem;
+  margin: 0;
+  color: #68706e;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.order-payment-retry .button-link {
+  border: 0;
+  cursor: pointer;
+}
+
+.order-payment-retry .button-link:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 @media (max-width: 900px) {
   .checkout-layout,
   .order-detail-grid {

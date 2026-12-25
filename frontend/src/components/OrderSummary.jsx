@@ -59,6 +59,12 @@ function OrderSummary({ order }) {
             <dt>Payment</dt>
             <dd>{order.paymentMethod} · {formatOrderStatus(order.paymentStatus)}</dd>
           </div>
+          {order.paymentId && (
+            <div>
+              <dt>Payment ID</dt>
+              <dd>{order.paymentId}</dd>
+            </div>
+          )}
           <div>
             <dt>Order status</dt>
             <dd>{formatOrderStatus(order.status)}</dd>

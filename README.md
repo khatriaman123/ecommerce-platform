@@ -210,15 +210,22 @@ cd backend
 node --test test/cart-wishlist.test.js test/products.test.js
 ```
 
-## Checkout and order management
+## Checkout, orders, and Razorpay payments
 
-Checkout is available to authenticated Customers. The customer submits a phone number and delivery address, then selects Cash on Delivery (COD). The backend reads the saved cart and current product records, checks active status and stock, calculates totals, snapshots customer/address/product details, decrements stock, saves the order, and clears the cart in one MongoDB transaction. Order snapshots remain unchanged if a product or customer profile is later edited.
+Checkout and payment APIs are available only to authenticated Customers. Both payment methods use server-side cart and product data; the backend calculates prices and totals and never trusts totals supplied by the browser. Order and product/address/customer snapshots preserve checkout-time details.
 
-MongoDB transactions require a replica set. MongoDB Atlas supports this; a standalone local MongoDB server must be configured as a replica set before checkout and order cancellation can run. No payment gateway or online payment is enabled. COD orders have `paymentStatus: "pending"` until a future payment workflow updates it.
+MongoDB transactions require a replica set. MongoDB Atlas supports this; a standalone local MongoDB server must be configured as a replica set before checkout, payment finalization, or cancellation can run.
+
+- **Cash on Delivery (COD):** The backend validates the cart and stock, deducts stock, saves the order with `paymentStatus: "pending"`, and clears the cart in one transaction. Payment is collected on delivery.
+- **Razorpay:** The backend creates an online order using the current database prices and reserves stock transactionally. The cart remains saved while payment is pending. The server verifies Razorpay's HMAC signature and fetches the payment status from Razorpay; only a captured payment (also accepted through a valid signed webhook) marks the order paid and clears the purchased quantities from the cart. Razorpay amounts are sent in INR paise (100 paise = ₹1). A failed or dismissed payment is not treated as paid. Eligible pending/failed online orders can retry their payment. Online order cancellation is disabled until a refund flow is implemented.
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
 | `POST` | `/api/orders` | Customer | Place a COD order from the saved cart |
+| `POST` | `/api/orders/razorpay` | Customer | Create/retrieve a pending Razorpay payment order |
+| `POST` | `/api/orders/razorpay/verify` | Customer | Verify payment signature and server-confirmed capture |
+| `POST` | `/api/orders/:id/razorpay/retry` | Customer | Retry payment for an eligible online order |
+| `POST` | `/api/payments/razorpay/webhook` | Signed Razorpay webhook | Process verified capture/failure events |
 | `GET` | `/api/orders/my` | Customer | List the signed-in customer's orders |
 | `GET` | `/api/orders/my/:id` | Customer | View one of the customer's orders |
 | `PATCH` | `/api/orders/my/:id/cancel` | Customer | Cancel an eligible order and restore stock |
@@ -226,9 +233,9 @@ MongoDB transactions require a replica set. MongoDB Atlas supports this; a stand
 | `GET` | `/api/orders/manage/:id` | Admin, Sales Person | View order details |
 | `PATCH` | `/api/orders/manage/:id/status` | Admin, Sales Person | Advance or cancel an order |
 
-Every endpoint requires `Authorization: Bearer <token>`. Customer routes only return orders belonging to the signed-in Customer. Staff routes are restricted by backend role middleware. Customers can cancel `pending` or `confirmed` orders; staff can additionally cancel `processing` orders. Shipped and delivered orders cannot be cancelled. Stock is restored as part of the cancellation transaction.
+Customer routes require `Authorization: Bearer <token>` and only return or modify orders belonging to that Customer. Staff routes are restricted by backend role middleware. The webhook route does not use a customer token; it accepts events only when their signature matches the configured webhook secret. Customers can cancel eligible COD orders; staff can additionally cancel COD orders in `processing`. Shipped and delivered orders cannot be cancelled. COD stock is restored as part of the cancellation transaction. Online orders cannot be cancelled because this milestone does not implement refunds.
 
-Place an order with a unique `Idempotency-Key` header (16-128 characters). Keep the same key when retrying the same checkout request; a successful retry returns the existing order instead of deducting stock twice. The server ignores any item prices or totals in the request body.
+Place a COD or initial Razorpay order with a unique `Idempotency-Key` header (16-128 characters). Keep the same key when retrying the same checkout request; it returns the existing order/payment intent instead of creating another order or reserving stock twice. The server ignores any item prices or totals in the request body.
 
 ```http
 POST /api/orders
@@ -252,18 +259,43 @@ Content-Type: application/json
 }
 ```
 
-An optional `recipientName` may also be sent; when omitted, the account name is saved as the recipient. Order items contain `productId`, `productName`, `imageUrl`, `priceAtPurchase`, `quantity`, and `subtotal`. The order also stores `orderNumber`, `customerSnapshot`, `deliveryAddress`, `subtotal`, `total`, `paymentMethod`, `paymentStatus`, `status`, and timestamps.
+For Razorpay, use the same request shape with `"paymentMethod": "RAZORPAY"` at `POST /api/orders/razorpay`. The response contains the local order ID/number and only the public `keyId`, Razorpay `orderId`, integer `amount` in paise, and `currency`; it never includes the key secret. The browser sends the checkout callback's `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature` to `POST /api/orders/razorpay/verify`. The server compares the order ID with its saved value, verifies the HMAC using the secret key, then checks the payment with Razorpay before confirming it. The browser callback alone cannot mark an order paid.
 
-The order workflow is `pending -> confirmed -> processing -> shipped -> delivered`; eligible cancellations move an order to terminal `cancelled`. Invalid or backwards transitions are rejected. The frontend provides Customer checkout, confirmation, order history and detail pages, and staff order list/detail/status management screens.
+An optional `recipientName` may also be sent; when omitted, the account name is saved as the recipient. Order items contain `productId`, `productName`, `imageUrl`, `priceAtPurchase`, `quantity`, and `subtotal`. The order also stores `orderNumber`, `customerSnapshot`, `deliveryAddress`, `subtotal`, `total`, `paymentMethod`, `paymentStatus`, payment references, stock reservation state, `status`, and timestamps.
+
+The order workflow is `pending -> confirmed -> processing -> shipped -> delivered`; eligible COD cancellations move an order to terminal `cancelled`. Invalid or backwards transitions are rejected. Online orders cannot enter fulfillment until the payment is captured. The frontend provides Customer checkout, confirmation, order history and detail pages (including online payment retry), and staff order list/detail/status management screens.
+
+### Configure Razorpay Test Mode
+
+Create or update the private `backend/.env` from `backend/.env.example` and set these server-only variables using credentials from your Razorpay **Test Mode** account:
+
+```text
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+```
+
+Never put `RAZORPAY_KEY_SECRET` or `RAZORPAY_WEBHOOK_SECRET` in frontend code, a `VITE_` variable, or a committed environment file. The public Key ID is returned by the backend to initialize Standard Checkout.
+
+For webhook testing, configure your Razorpay Test Mode webhook URL as:
+
+```text
+https://<your-backend-host>/api/payments/razorpay/webhook
+```
+
+Subscribe to `payment.captured` and `payment.failed`, then copy the webhook's configured signing secret into `RAZORPAY_WEBHOOK_SECRET`. The raw request body must remain intact for webhook signature verification. For local webhook testing, use Razorpay's supported webhook-forwarding/testing workflow and point it to your local backend.
+
+To try successful and failed test payments, run the frontend and backend, use a customer account, and select Razorpay during checkout. Use the test payment methods and success/failure scenarios shown in Razorpay's current Test Mode documentation. Closing the checkout or simulating a failed payment leaves the order unpaid and the cart unchanged; a success is shown only when the backend verifies the captured payment. Actual checkout attempts require valid Test Mode credentials. This repository's automated tests mock the Razorpay SDK and do not perform live Razorpay requests or live MongoDB transactions.
 
 Run the mock-based order API tests without connecting to MongoDB:
 
 ```powershell
 cd backend
 node --test test/orders.test.js
+node --test test/razorpay.test.js
 ```
 
-The order tests mock MongoDB model operations and transaction sessions. They do not prove live MongoDB transaction behavior. No additional environment variables are required for checkout.
+The order and Razorpay tests mock MongoDB model operations, transaction sessions, and Razorpay SDK responses. They do not prove live MongoDB transaction behavior or perform live Razorpay payments. COD orders do not need Razorpay credentials; online payments require valid Test Mode credentials.
 
 ## Local development
 

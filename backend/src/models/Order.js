@@ -104,7 +104,7 @@ const orderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['COD'],
+      enum: ['COD', 'RAZORPAY'],
       required: true,
     },
     paymentStatus: {
@@ -112,6 +112,35 @@ const orderSchema = new mongoose.Schema(
       enum: PAYMENT_STATUSES,
       required: true,
       default: 'pending',
+    },
+    stockDeducted: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+    razorpayOrderCreating: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+    razorpayOrderId: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+    },
+    razorpayPaymentId: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+    },
+    razorpayLastPaymentId: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+    },
+    razorpayLastPaymentStatus: {
+      type: String,
+      enum: ['failed'],
     },
     status: {
       type: String,
@@ -126,6 +155,10 @@ const orderSchema = new mongoose.Schema(
 orderSchema.index({ customerId: 1, idempotencyKey: 1 }, { unique: true });
 orderSchema.index({ customerId: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
+orderSchema.index(
+  { razorpayOrderId: 1 },
+  { unique: true, partialFilterExpression: { razorpayOrderId: { $type: 'string' } } },
+);
 
 const Order = mongoose.model('Order', orderSchema);
 
