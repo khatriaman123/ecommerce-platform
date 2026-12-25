@@ -1,0 +1,26 @@
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+coverage/
+**/coverage/
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+.DS_Store
+*.local
+
+# Local credentials and generated backend files
+.npmrc
+*.pem
+*.key
+backend/secrets/
+backend/uploads/
