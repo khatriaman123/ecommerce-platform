@@ -180,6 +180,15 @@ function CartPage() {
               <strong>{formatPrice(cart.total)}</strong>
             </div>
             <p>Shipping and any applicable taxes are calculated later.</p>
+            {cart.items.some((item) => !item.isAvailable) ? (
+              <p className="stock-unavailable">
+                Remove unavailable items before proceeding to checkout.
+              </p>
+            ) : error ? null : (
+              <Link className="button-link cart-checkout-link" to="/checkout">
+                Proceed to checkout
+              </Link>
+            )}
             <button
               className="product-form-cancel"
               type="button"

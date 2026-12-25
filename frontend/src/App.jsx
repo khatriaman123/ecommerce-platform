@@ -6,10 +6,16 @@ import ShopProvider from './context/ShopProvider.jsx';
 import AccountPage from './pages/AccountPage.jsx';
 import AdminProductsPage from './pages/AdminProductsPage.jsx';
 import CartPage from './pages/CartPage.jsx';
+import CheckoutPage from './pages/CheckoutPage.jsx';
 import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import ManageOrderDetailsPage from './pages/ManageOrderDetailsPage.jsx';
+import ManageOrdersPage from './pages/ManageOrdersPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
+import OrderConfirmationPage from './pages/OrderConfirmationPage.jsx';
+import OrderDetailsPage from './pages/OrderDetailsPage.jsx';
+import OrderHistoryPage from './pages/OrderHistoryPage.jsx';
 import ProductCatalogPage from './pages/ProductCatalogPage.jsx';
 import ProductDetailsPage from './pages/ProductDetailsPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
@@ -32,6 +38,16 @@ function App() {
               <Route path="products/:id" element={<ProductDetailsPage />} />
               <Route path="cart" element={<CartPage />} />
               <Route path="wishlist" element={<WishlistPage />} />
+              <Route element={<ProtectedRoute allowedRoles={['Customer']} />}>
+                <Route path="checkout" element={<CheckoutPage />} />
+                <Route path="order-confirmation/:id" element={<OrderConfirmationPage />} />
+                <Route path="orders" element={<OrderHistoryPage />} />
+                <Route path="orders/:id" element={<OrderDetailsPage />} />
+              </Route>
+              <Route element={<ProtectedRoute allowedRoles={['Admin', 'Sales Person']} />}>
+                <Route path="manage/orders" element={<ManageOrdersPage />} />
+                <Route path="manage/orders/:id" element={<ManageOrderDetailsPage />} />
+              </Route>
               <Route element={<ProtectedRoute allowedRoles={SUPPORTED_USER_ROLES} />}>
                 <Route path="account" element={<AccountPage />} />
               </Route>
