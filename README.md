@@ -1,11 +1,11 @@
 # E-Commerce Platform
 
-A full-stack e-commerce project organized as one repository with separate React and Express applications. This initial setup includes a Vite welcome page and a backend health endpoint; application features will be added in later milestones.
+A full-stack e-commerce project organized as one repository with separate React and Express applications. The backend currently provides MongoDB Atlas connectivity and user authentication APIs.
 
 ## Technology stack
 
 - Frontend: React, Vite, JavaScript, CSS
-- Backend: Node.js, Express, JavaScript ES modules
+- Backend: Node.js, Express, MongoDB Atlas, Mongoose, bcrypt, JWT, JavaScript ES modules
 - Development tools: npm, Nodemon, ESLint
 
 ## Folder structure
@@ -31,7 +31,7 @@ ecommerce-platform/
 │   │   ├── config/              # Application configuration
 │   │   ├── controllers/         # HTTP request handlers
 │   │   ├── middleware/          # Express middleware
-│   │   ├── models/              # Database models added in a later milestone
+│   │   ├── models/              # Mongoose database models
 │   │   ├── routes/              # REST API route definitions
 │   │   ├── services/            # Business logic and integrations
 │   │   ├── utils/               # Backend helper functions
@@ -69,11 +69,11 @@ In a second terminal, from the repository root:
 ```powershell
 cd backend
 npm install
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm run dev
 ```
 
-The backend listens on `http://localhost:5000` by default. Nodemon restarts it when source files change. `PORT` and `FRONTEND_URL` can be changed in `backend/.env`.
+The backend listens on `http://localhost:5000` by default. Nodemon restarts it when source files change. Set `MONGODB_URI`, `JWT_SECRET` (at least 32 characters), and `JWT_EXPIRES_IN` in `backend/.env`; `PORT` and `FRONTEND_URL` can also be changed there. Keep this file private and never use real values in `.env.example`.
 
 Check that the backend is running by opening `http://localhost:5000/api/health` or running:
 
@@ -82,6 +82,37 @@ Invoke-RestMethod http://localhost:5000/api/health
 ```
 
 The endpoint returns a small JSON response with the backend status.
+
+## Authentication API
+
+All authentication routes are prefixed with `/api/auth`.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/register` | Create a customer account |
+| `POST` | `/login` | Verify credentials and return a JWT |
+| `GET` | `/me` | Return the authenticated user's safe profile |
+
+Example registration request:
+
+```json
+{
+  "fullName": "Taylor Example",
+  "email": "taylor@example.com",
+  "password": "a-unique-password"
+}
+```
+
+Public registration always assigns the `Customer` role and does not accept a role assignment from request input. Passwords are hashed with bcrypt; neither plaintext passwords nor password hashes are returned. Login attempts are rate-limited. Send the login token to `/api/auth/me` using `Authorization: Bearer <token>`.
+
+Protected routes use JWT authentication middleware. Role authorization middleware supports `Admin`, `Sales Person`, and `Customer`; there is no public Admin registration endpoint.
+
+Run the backend API tests (they connect to the configured MongoDB database and clean up their test users):
+
+```powershell
+cd backend
+npm test
+```
 
 ## Local development
 
