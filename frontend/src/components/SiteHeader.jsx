@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import AnnouncementBar from './AnnouncementBar.jsx';
 import useAuth from '../hooks/useAuth.js';
+import useShop from '../hooks/useShop.js';
 
 const navigationLinks = [
   { href: '/#featured-products', label: 'Shop' },
@@ -11,6 +12,12 @@ const navigationLinks = [
 
 function SiteHeader() {
   const { isAuthenticated, isLoading, logout, user } = useAuth();
+  const {
+    cart,
+    error: shopError,
+    isCustomer,
+    refresh,
+  } = useShop();
   const [logoutError, setLogoutError] = useState('');
 
   function handleLogout() {
@@ -41,6 +48,10 @@ function SiteHeader() {
               </a>
             ))}
             <Link className="nav-link" to="/products">Catalog</Link>
+            <Link className="nav-link" to="/cart">
+              Cart{isCustomer ? ` (${cart.itemCount})` : ''}
+            </Link>
+            <Link className="nav-link" to="/wishlist">Wishlist</Link>
             {isLoading ? (
               <span className="nav-status" role="status">Checking session…</span>
             ) : isAuthenticated ? (
@@ -66,6 +77,13 @@ function SiteHeader() {
         {logoutError && (
           <p className="header-auth-message" role="alert">
             {logoutError}
+          </p>
+        )}
+        {shopError && (
+          <p className="header-shop-message" role="alert">
+            Cart and wishlist could not be loaded: {shopError}
+            {' '}
+            <button type="button" onClick={refresh}>Try again</button>
           </p>
         )}
       </header>
