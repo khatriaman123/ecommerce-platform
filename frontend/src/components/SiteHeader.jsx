@@ -40,6 +40,7 @@ function SiteHeader() {
                 {label}
               </a>
             ))}
+            <Link className="nav-link" to="/products">Catalog</Link>
             {isLoading ? (
               <span className="nav-status" role="status">Checking session…</span>
             ) : isAuthenticated ? (
@@ -47,6 +48,9 @@ function SiteHeader() {
                 <Link className="nav-link account-link" to="/account">
                   {user.fullName}
                 </Link>
+                {user.role === 'Admin' && (
+                  <Link className="nav-link" to="/admin/products">Manage products</Link>
+                )}
                 <button className="header-logout" type="button" onClick={handleLogout}>
                   Sign out
                 </button>

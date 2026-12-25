@@ -119,6 +119,7 @@ function AuthProvider({ children }) {
 
   const value = {
     user,
+    token,
     isLoading,
     isAuthenticated: Boolean(user && token),
     authError,
