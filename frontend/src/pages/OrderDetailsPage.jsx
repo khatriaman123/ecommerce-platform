@@ -4,6 +4,7 @@ import OrderSummary from '../components/OrderSummary.jsx';
 import useAuth from '../hooks/useAuth.js';
 import useShop from '../hooks/useShop.js';
 import * as orderService from '../services/orderService.js';
+import { openRazorpayCheckout } from '../services/razorpayCheckout.js';
 
 function OrderDetailsPage() {
   const { id } = useParams();
@@ -14,6 +15,7 @@ function OrderDetailsPage() {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isRetryingPayment, setIsRetryingPayment] = useState(false);
 
   const loadOrder = useCallback(async () => {
     setIsLoading(true);
@@ -49,6 +51,56 @@ function OrderDetailsPage() {
     }
   }
 
+  async function handleRetryPayment() {
+    if (!order) {
+      return;
+    }
+    setIsRetryingPayment(true);
+    setFeedback('');
+    setError('');
+    try {
+      const intent = await orderService.retryRazorpayPayment(order.id, token);
+      const result = await openRazorpayCheckout({
+        order: intent.order,
+        payment: intent.payment,
+        customer: {
+          fullName: order.customerSnapshot.fullName,
+          email: order.customerSnapshot.email,
+        },
+        phone: order.customerSnapshot.phone,
+      });
+
+      if (result.type === 'success') {
+        const confirmedOrder = await orderService.verifyRazorpayPayment(
+          result.payment,
+          token,
+        );
+        setOrder(confirmedOrder);
+        await refreshShop();
+        setFeedback('Payment was verified and your order is confirmed.');
+      } else if (result.type === 'failed') {
+        const message = `${result.message} The order remains unpaid; you can retry.`;
+        await loadOrder();
+        setError(message);
+      } else {
+        setFeedback('Payment was not confirmed. The order remains unpaid.');
+        await loadOrder();
+      }
+    } catch (requestError) {
+      await loadOrder();
+      setError(requestError.message);
+    } finally {
+      setIsRetryingPayment(false);
+    }
+  }
+
+  const canRetryPayment = Boolean(
+    order
+    && order.paymentMethod === 'RAZORPAY'
+    && ['pending', 'failed'].includes(order.paymentStatus)
+    && order.status === 'pending',
+  );
+
   return (
     <section className="order-page" aria-labelledby="order-detail-heading">
       <div className="shop-page-heading">
@@ -68,6 +120,22 @@ function OrderDetailsPage() {
       ) : order ? (
         <>
           <OrderSummary order={order} />
+          {canRetryPayment && (
+            <div className="order-payment-retry">
+              <p>
+                Payment is {order.paymentStatus}. You can retry the same reserved payment
+                order; stock will not be deducted again.
+              </p>
+              <button
+                className="button-link"
+                type="button"
+                disabled={isRetryingPayment}
+                onClick={handleRetryPayment}
+              >
+                {isRetryingPayment ? 'Opening secure payment…' : 'Retry online payment'}
+              </button>
+            </div>
+          )}
           {order.canCancel && (
             <button
               className="remove-item-button order-cancel-action"

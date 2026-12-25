@@ -4,6 +4,7 @@ import SafeImage from '../components/SafeImage.jsx';
 import useAuth from '../hooks/useAuth.js';
 import useShop from '../hooks/useShop.js';
 import * as orderService from '../services/orderService.js';
+import { openRazorpayCheckout } from '../services/razorpayCheckout.js';
 import formatPrice from '../utils/formatPrice.js';
 
 function createRequestKey() {
@@ -28,6 +29,8 @@ function CheckoutPage() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('COD');
+  const [paymentOrderId, setPaymentOrderId] = useState('');
 
   function updateField(event) {
     const { name, value } = event.target;
@@ -44,21 +47,59 @@ function CheckoutPage() {
     setIsSubmitting(true);
     setError('');
     try {
-      const order = await orderService.placeOrder(
-        {
-          phone: form.phone,
-          paymentMethod: 'COD',
-          deliveryAddress: {
-            line1: form.line1,
-            line2: form.line2,
-            city: form.city,
-            state: form.state,
-            postalCode: form.postalCode,
-            country: form.country,
-          },
+      const checkoutDetails = {
+        phone: form.phone,
+        paymentMethod,
+        deliveryAddress: {
+          line1: form.line1,
+          line2: form.line2,
+          city: form.city,
+          state: form.state,
+          postalCode: form.postalCode,
+          country: form.country,
         },
+      };
+
+      if (paymentMethod === 'COD') {
+        const order = await orderService.placeOrder(
+          checkoutDetails,
+          token,
+          requestKey.current,
+        );
+        await refresh();
+        navigate(`/order-confirmation/${order.id}`, { state: { order } });
+        return;
+      }
+
+      const intent = await orderService.createRazorpayOrder(
+        checkoutDetails,
         token,
         requestKey.current,
+      );
+      setPaymentOrderId(intent.order.id);
+      const checkoutResult = await openRazorpayCheckout({
+        order: intent.order,
+        payment: intent.payment,
+        customer: user,
+        phone: form.phone,
+      });
+
+      if (checkoutResult.type === 'dismissed') {
+        setError(
+          'Payment was not confirmed. Your cart is unchanged; you can retry from the order details.',
+        );
+        return;
+      }
+      if (checkoutResult.type === 'failed') {
+        setError(
+          `${checkoutResult.message} Your cart is unchanged; you can retry from the order details.`,
+        );
+        return;
+      }
+
+      const order = await orderService.verifyRazorpayPayment(
+        checkoutResult.payment,
+        token,
       );
       await refresh();
       navigate(`/order-confirmation/${order.id}`, { state: { order } });
@@ -96,7 +137,7 @@ function CheckoutPage() {
         <div>
           <p className="eyebrow">Almost there</p>
           <h1 id="checkout-heading">Checkout</h1>
-          <p>Review your delivery details and choose Cash on Delivery.</p>
+          <p>Review your delivery details and choose how to pay.</p>
         </div>
         <Link className="text-link" to="/cart">Back to cart</Link>
       </div>
@@ -110,6 +151,13 @@ function CheckoutPage() {
         </div>
       )}
       {error && <p className="auth-api-error" role="alert">{error}</p>}
+      {error && paymentOrderId && (
+        <p className="checkout-payment-retry">
+          <Link className="text-link" to={`/orders/${paymentOrderId}`}>
+            View payment status and retry
+          </Link>
+        </p>
+      )}
 
       <div className="checkout-layout">
         <form className="checkout-form-panel" onSubmit={handleSubmit}>
@@ -131,6 +179,7 @@ function CheckoutPage() {
                 pattern="\+?[0-9][0-9 \-]{6,23}"
                 maxLength={24}
                 required
+                disabled={Boolean(paymentOrderId)}
               />
             </label>
           </section>
@@ -149,6 +198,7 @@ function CheckoutPage() {
                   minLength={3}
                   maxLength={150}
                   required
+                  disabled={Boolean(paymentOrderId)}
                 />
               </label>
               <label className="checkout-field checkout-field-wide" htmlFor="address-line2">
@@ -160,6 +210,7 @@ function CheckoutPage() {
                   onChange={updateField}
                   autoComplete="address-line2"
                   maxLength={150}
+                  disabled={Boolean(paymentOrderId)}
                 />
               </label>
               <label className="checkout-field" htmlFor="address-city">
@@ -173,6 +224,7 @@ function CheckoutPage() {
                   minLength={2}
                   maxLength={80}
                   required
+                  disabled={Boolean(paymentOrderId)}
                 />
               </label>
               <label className="checkout-field" htmlFor="address-state">
@@ -186,6 +238,7 @@ function CheckoutPage() {
                   minLength={2}
                   maxLength={80}
                   required
+                  disabled={Boolean(paymentOrderId)}
                 />
               </label>
               <label className="checkout-field" htmlFor="address-postal">
@@ -199,6 +252,7 @@ function CheckoutPage() {
                   minLength={3}
                   maxLength={20}
                   required
+                  disabled={Boolean(paymentOrderId)}
                 />
               </label>
               <label className="checkout-field" htmlFor="address-country">
@@ -212,6 +266,7 @@ function CheckoutPage() {
                   minLength={2}
                   maxLength={80}
                   required
+                  disabled={Boolean(paymentOrderId)}
                 />
               </label>
             </div>
@@ -220,10 +275,34 @@ function CheckoutPage() {
           <section aria-labelledby="payment-heading">
             <h2 id="payment-heading">Payment method</h2>
             <label className="payment-choice">
-              <input type="radio" name="payment" value="COD" checked readOnly />
+              <input
+                type="radio"
+                name="payment"
+                value="COD"
+                checked={paymentMethod === 'COD'}
+                onChange={() => setPaymentMethod('COD')}
+                disabled={Boolean(paymentOrderId)}
+              />
               <span>
                 <strong>Cash on Delivery</strong>
                 <small>Pay when your order arrives. No online payment is taken now.</small>
+              </span>
+            </label>
+            <label className="payment-choice">
+              <input
+                type="radio"
+                name="payment"
+                value="RAZORPAY"
+                checked={paymentMethod === 'RAZORPAY'}
+                onChange={() => setPaymentMethod('RAZORPAY')}
+                disabled={Boolean(paymentOrderId)}
+              />
+              <span>
+                <strong>Online Payment with Razorpay</strong>
+                <small>
+                  Pay securely with a Razorpay Test Mode checkout. Your order is confirmed
+                  only after the server verifies the captured payment.
+                </small>
               </span>
             </label>
           </section>
@@ -238,9 +317,16 @@ function CheckoutPage() {
           <button
             className="button-link checkout-submit"
             type="submit"
-            disabled={isSubmitting || Boolean(cartError) || unavailableItems.length > 0}
+            disabled={
+              isSubmitting
+              || Boolean(paymentOrderId)
+              || Boolean(cartError)
+              || unavailableItems.length > 0
+            }
           >
-            {isSubmitting ? 'Placing order…' : `Place order · ${formatPrice(cart.total)}`}
+            {isSubmitting
+              ? paymentMethod === 'COD' ? 'Placing order…' : 'Opening secure payment…'
+              : `Place order · ${formatPrice(cart.total)}`}
           </button>
         </form>
 

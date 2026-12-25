@@ -120,7 +120,12 @@ function OrderHistoryPage() {
                   ))}
                 </div>
                 <div className="order-history-footer">
-                  <p>Total <strong>{formatPrice(order.total)}</strong></p>
+                  <div className="order-history-payment">
+                    <p>Total <strong>{formatPrice(order.total)}</strong></p>
+                    <p>
+                      Payment: {order.paymentMethod} · {formatOrderStatus(order.paymentStatus)}
+                    </p>
+                  </div>
                   <div className="order-actions">
                     <Link className="text-link" to={`/orders/${order.id}`}>
                       View details

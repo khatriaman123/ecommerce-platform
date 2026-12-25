@@ -38,13 +38,16 @@ function parseOrderId(value) {
   return new mongoose.Types.ObjectId(value).toString();
 }
 
-function roundCurrency(value) {
+export function roundCurrency(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-function validateCheckoutInput(body) {
-  if (!isObjectBody(body) || body.paymentMethod !== 'COD') {
-    return { error: 'Choose Cash on Delivery as the payment method.' };
+export function validateCheckoutInput(body, expectedPaymentMethod = 'COD') {
+  if (!isObjectBody(body) || body.paymentMethod !== expectedPaymentMethod) {
+    const methodName = expectedPaymentMethod === 'COD'
+      ? 'Cash on Delivery'
+      : 'Razorpay online payment';
+    return { error: `Choose ${methodName} as the payment method.` };
   }
 
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
@@ -105,7 +108,7 @@ function isValidIdempotencyKey(value) {
     && /^[A-Za-z0-9._:-]+$/.test(value);
 }
 
-function toOrderResponse(order) {
+export function toOrderResponse(order) {
   const value = typeof order.toObject === 'function' ? order.toObject() : order;
   return {
     id: value._id.toString(),
@@ -125,15 +128,23 @@ function toOrderResponse(order) {
     total: value.total,
     paymentMethod: value.paymentMethod,
     paymentStatus: value.paymentStatus,
+    paymentId: value.razorpayPaymentId ?? null,
     status: value.status,
-    canCancel: CUSTOMER_CANCELLABLE_STATUSES.includes(value.status),
-    allowedNextStatuses: ALLOWED_TRANSITIONS[value.status] ?? [],
+    canCancel: value.paymentMethod === 'COD'
+      && CUSTOMER_CANCELLABLE_STATUSES.includes(value.status),
+    allowedNextStatuses: value.paymentMethod === 'RAZORPAY'
+      && value.paymentStatus !== 'paid'
+      ? []
+      : (ALLOWED_TRANSITIONS[value.status] ?? [])
+        .filter((status) => (
+          status !== 'cancelled' || value.paymentMethod === 'COD'
+        )),
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
   };
 }
 
-async function runTransaction(operation) {
+export async function runTransaction(operation) {
   const session = await mongoose.startSession();
   try {
     return await session.withTransaction(() => operation(session));
@@ -271,6 +282,7 @@ export async function placeOrder(request, response) {
           total: subtotal,
           paymentMethod: 'COD',
           paymentStatus: 'pending',
+          stockDeducted: true,
           status: 'pending',
         }],
         { session },
@@ -450,6 +462,22 @@ async function changeOrderStatus(
     }
     if (order.status === targetStatus) {
       return order;
+    }
+    if (
+      order.paymentMethod === 'RAZORPAY'
+      && order.paymentStatus !== 'paid'
+      && targetStatus !== 'cancelled'
+    ) {
+      throw new OrderWorkflowError(
+        409,
+        'Payment must be captured before order fulfillment can begin.',
+      );
+    }
+    if (targetStatus === 'cancelled' && order.paymentMethod === 'RAZORPAY') {
+      throw new OrderWorkflowError(
+        409,
+        'Online orders cannot be cancelled until a refund workflow is available.',
+      );
     }
     if (
       !ALLOWED_TRANSITIONS[order.status]?.includes(targetStatus)
