@@ -52,6 +52,7 @@ function SiteHeader() {
               Cart{isCustomer ? ` (${cart.itemCount})` : ''}
             </Link>
             <Link className="nav-link" to="/wishlist">Wishlist</Link>
+            {isCustomer && <Link className="nav-link" to="/orders">My orders</Link>}
             {isLoading ? (
               <span className="nav-status" role="status">Checking session…</span>
             ) : isAuthenticated ? (
@@ -61,6 +62,9 @@ function SiteHeader() {
                 </Link>
                 {user.role === 'Admin' && (
                   <Link className="nav-link" to="/admin/products">Manage products</Link>
+                )}
+                {(user.role === 'Admin' || user.role === 'Sales Person') && (
+                  <Link className="nav-link" to="/manage/orders">Manage orders</Link>
                 )}
                 <button className="header-logout" type="button" onClick={handleLogout}>
                   Sign out

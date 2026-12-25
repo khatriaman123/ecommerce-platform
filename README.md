@@ -1,6 +1,6 @@
 # E-Commerce Platform
 
-A full-stack e-commerce project organized as one repository with separate React and Express applications. The backend provides MongoDB Atlas connectivity, user authentication, product management, and customer cart and wishlist APIs.
+A full-stack e-commerce project organized as one repository with separate React and Express applications. The backend provides MongoDB Atlas connectivity, user authentication, product management, customer cart and wishlist APIs, and Cash on Delivery order management.
 
 ## Technology stack
 
@@ -19,8 +19,8 @@ ecommerce-platform/
 │   │   ├── components/         # Reusable interface components
 │   │   ├── context/             # Authentication state provider
 │   │   ├── hooks/               # Reusable React hooks
-│   │   ├── pages/               # Storefront, account, catalog, and admin screens
-│   │   ├── services/            # Authentication and product API communication
+│   │   ├── pages/               # Storefront, account, catalog, checkout, and order screens
+│   │   ├── services/            # Authentication and backend API communication
 │   │   ├── utils/               # Frontend helper functions
 │   │   ├── App.jsx              # Main React component
 │   │   └── main.jsx             # React application entry point
@@ -29,9 +29,9 @@ ecommerce-platform/
 ├── backend/
 │   ├── src/
 │   │   ├── config/              # Application configuration
-│   │   ├── controllers/         # HTTP request handlers
+│   │   ├── controllers/         # HTTP request handlers for auth, products, cart, and orders
 │   │   ├── middleware/          # Express middleware
-│   │   ├── models/              # Mongoose database models
+│   │   ├── models/              # Mongoose user, product, cart, and order models
 │   │   ├── routes/              # REST API route definitions
 │   │   ├── services/            # Business logic and integrations
 │   │   ├── utils/               # Backend validation and helper functions
@@ -72,7 +72,7 @@ frontend/src/
 ├── components/   # Shared layout and reusable UI
 ├── context/      # Shared React state when needed
 ├── hooks/        # Reusable React hooks
-├── pages/        # Home, account, login, catalog, product, and admin screens
+├── pages/        # Home, account, login, catalog, checkout, orders, and admin screens
 ├── services/     # API configuration and backend API calls
 └── utils/        # Small frontend helpers
 ```
@@ -209,6 +209,61 @@ Run the cart and wishlist API tests without connecting to MongoDB:
 cd backend
 node --test test/cart-wishlist.test.js test/products.test.js
 ```
+
+## Checkout and order management
+
+Checkout is available to authenticated Customers. The customer submits a phone number and delivery address, then selects Cash on Delivery (COD). The backend reads the saved cart and current product records, checks active status and stock, calculates totals, snapshots customer/address/product details, decrements stock, saves the order, and clears the cart in one MongoDB transaction. Order snapshots remain unchanged if a product or customer profile is later edited.
+
+MongoDB transactions require a replica set. MongoDB Atlas supports this; a standalone local MongoDB server must be configured as a replica set before checkout and order cancellation can run. No payment gateway or online payment is enabled. COD orders have `paymentStatus: "pending"` until a future payment workflow updates it.
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| `POST` | `/api/orders` | Customer | Place a COD order from the saved cart |
+| `GET` | `/api/orders/my` | Customer | List the signed-in customer's orders |
+| `GET` | `/api/orders/my/:id` | Customer | View one of the customer's orders |
+| `PATCH` | `/api/orders/my/:id/cancel` | Customer | Cancel an eligible order and restore stock |
+| `GET` | `/api/orders/manage` | Admin, Sales Person | Search/filter and list all orders |
+| `GET` | `/api/orders/manage/:id` | Admin, Sales Person | View order details |
+| `PATCH` | `/api/orders/manage/:id/status` | Admin, Sales Person | Advance or cancel an order |
+
+Every endpoint requires `Authorization: Bearer <token>`. Customer routes only return orders belonging to the signed-in Customer. Staff routes are restricted by backend role middleware. Customers can cancel `pending` or `confirmed` orders; staff can additionally cancel `processing` orders. Shipped and delivered orders cannot be cancelled. Stock is restored as part of the cancellation transaction.
+
+Place an order with a unique `Idempotency-Key` header (16-128 characters). Keep the same key when retrying the same checkout request; a successful retry returns the existing order instead of deducting stock twice. The server ignores any item prices or totals in the request body.
+
+```http
+POST /api/orders
+Authorization: Bearer <customer-jwt>
+Idempotency-Key: checkout-request-key-123456
+Content-Type: application/json
+```
+
+```json
+{
+  "phone": "+911234567890",
+  "paymentMethod": "COD",
+  "deliveryAddress": {
+    "line1": "12 Market Road",
+    "line2": "Apartment 4B",
+    "city": "Pune",
+    "state": "Maharashtra",
+    "postalCode": "411001",
+    "country": "India"
+  }
+}
+```
+
+An optional `recipientName` may also be sent; when omitted, the account name is saved as the recipient. Order items contain `productId`, `productName`, `imageUrl`, `priceAtPurchase`, `quantity`, and `subtotal`. The order also stores `orderNumber`, `customerSnapshot`, `deliveryAddress`, `subtotal`, `total`, `paymentMethod`, `paymentStatus`, `status`, and timestamps.
+
+The order workflow is `pending -> confirmed -> processing -> shipped -> delivered`; eligible cancellations move an order to terminal `cancelled`. Invalid or backwards transitions are rejected. The frontend provides Customer checkout, confirmation, order history and detail pages, and staff order list/detail/status management screens.
+
+Run the mock-based order API tests without connecting to MongoDB:
+
+```powershell
+cd backend
+node --test test/orders.test.js
+```
+
+The order tests mock MongoDB model operations and transaction sessions. They do not prove live MongoDB transaction behavior. No additional environment variables are required for checkout.
 
 ## Local development
 
