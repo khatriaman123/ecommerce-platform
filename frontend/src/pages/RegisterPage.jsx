@@ -4,9 +4,11 @@ import AuthPageLayout from '../components/AuthPageLayout.jsx';
 import PasswordField from '../components/PasswordField.jsx';
 import PasswordStrength from '../components/PasswordStrength.jsx';
 import TextField from '../components/TextField.jsx';
+import useAuth from '../hooks/useAuth.js';
 import { getPasswordStrength, isValidEmail } from '../utils/authValidation.js';
 
 function RegisterPage() {
+  const { register } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -14,6 +16,8 @@ function RegisterPage() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
+  const [apiError, setApiError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const passwordStrength = getPasswordStrength(password);
 
   function handlePasswordChange(event) {
@@ -24,9 +28,10 @@ function RegisterPage() {
       confirmPassword: '',
     }));
     setMessage('');
+    setApiError('');
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     const nextErrors = {};
 
@@ -53,11 +58,28 @@ function RegisterPage() {
     }
 
     setErrors(nextErrors);
-    setMessage(
-      Object.keys(nextErrors).length === 0
-        ? 'This is a demo. Your account was not created and no data was sent.'
-        : '',
-    );
+    setMessage('');
+    setApiError('');
+
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await register({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        password,
+      });
+      setMessage('Your account has been created. You can now sign in.');
+      setPassword('');
+      setConfirmPassword('');
+    } catch (error) {
+      setApiError(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -77,6 +99,7 @@ function RegisterPage() {
             setFullName(event.target.value);
             setErrors((current) => ({ ...current, fullName: '' }));
             setMessage('');
+            setApiError('');
           }}
           placeholder="Your full name"
           autoComplete="name"
@@ -92,6 +115,7 @@ function RegisterPage() {
             setEmail(event.target.value);
             setErrors((current) => ({ ...current, email: '' }));
             setMessage('');
+            setApiError('');
           }}
           placeholder="you@example.com"
           autoComplete="email"
@@ -118,6 +142,7 @@ function RegisterPage() {
             setConfirmPassword(event.target.value);
             setErrors((current) => ({ ...current, confirmPassword: '' }));
             setMessage('');
+            setApiError('');
           }}
           placeholder="Enter your password again"
           autoComplete="new-password"
@@ -135,6 +160,7 @@ function RegisterPage() {
                 setAcceptedTerms(event.target.checked);
                 setErrors((current) => ({ ...current, terms: '' }));
                 setMessage('');
+                setApiError('');
               }}
               aria-invalid={Boolean(errors.terms)}
               aria-describedby={errors.terms ? 'register-terms-error' : undefined}
@@ -145,9 +171,10 @@ function RegisterPage() {
             <p className="field-error" id="register-terms-error">{errors.terms}</p>
           )}
         </div>
-        <button className="button-link auth-submit" type="submit">
-          Create account
+        <button className="button-link auth-submit" type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Creating account…' : 'Create account'}
         </button>
+        {apiError && <p className="auth-api-error" role="alert">{apiError}</p>}
         {message && <p className="form-message" role="status">{message}</p>}
         <p className="auth-switch">
           Already have an account? <Link to="/login">Sign in</Link>

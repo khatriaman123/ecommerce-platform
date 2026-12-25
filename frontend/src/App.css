@@ -140,8 +140,42 @@
   background: #34495c;
 }
 
+.header-logout {
+  min-height: 2.65rem;
+  margin-left: 0.3rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #dcd8d0;
+  border-radius: 0.55rem;
+  background: #ffffff;
+  color: #4c5359;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.header-logout:hover {
+  border-color: #bcb7ad;
+  background: #f7f5f0;
+  color: #202c38;
+}
+
+.nav-status {
+  padding: 0.55rem 0.7rem;
+  color: #777a75;
+  font-size: 0.78rem;
+}
+
+.header-auth-message {
+  width: min(100% - 3rem, 76rem);
+  margin: 0 auto;
+  padding: 0 0 0.65rem;
+  color: #a34036;
+  font-size: 0.75rem;
+}
+
 .nav-link:focus-visible,
 .header-cta:focus-visible,
+.header-logout:focus-visible,
 .brand:focus-visible,
 .auth-brand:focus-visible,
 .button-link:focus-visible,
@@ -1183,6 +1217,66 @@
   text-align: center;
 }
 
+.profile-card {
+  width: min(100%, 48rem);
+  margin: clamp(1.5rem, 5vw, 4rem) auto;
+  padding: clamp(1.75rem, 5vw, 3rem);
+  border: 1px solid #e8e4dc;
+  border-radius: 1rem;
+  background: #ffffff;
+  box-shadow: 0 1.25rem 3rem rgb(35 39 42 / 7%);
+}
+
+.profile-card h1 {
+  margin: 0;
+  color: #202c38;
+  font-size: clamp(2rem, 5vw, 3rem);
+  letter-spacing: -0.06em;
+  line-height: 1.1;
+}
+
+.profile-intro {
+  margin: 0.75rem 0 0;
+  color: #737977;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.profile-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin: 1.7rem 0;
+}
+
+.profile-details div {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #ece9e3;
+  border-radius: 0.65rem;
+  background: #faf9f6;
+}
+
+.profile-details dt {
+  color: #777a75;
+  font-size: 0.72rem;
+}
+
+.profile-details dd {
+  overflow-wrap: anywhere;
+  margin: 0.45rem 0 0;
+  color: #27333b;
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.auth-loading {
+  width: min(100%, 48rem);
+  margin: clamp(2rem, 8vw, 6rem) auto;
+  color: #626866;
+  text-align: center;
+}
+
 @media (max-width: 900px) {
   .auth-page {
     grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
@@ -1344,6 +1438,10 @@
 
   .auth-panel {
     padding: 1.75rem 1.5rem 2rem;
+  }
+
+  .profile-details {
+    grid-template-columns: 1fr;
   }
 
   .footer-main {

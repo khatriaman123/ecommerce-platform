@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import AnnouncementBar from './AnnouncementBar.jsx';
+import useAuth from '../hooks/useAuth.js';
 
 const navigationLinks = [
   { href: '/#featured-products', label: 'Shop' },
@@ -8,6 +10,18 @@ const navigationLinks = [
 ];
 
 function SiteHeader() {
+  const { isAuthenticated, isLoading, logout, user } = useAuth();
+  const [logoutError, setLogoutError] = useState('');
+
+  function handleLogout() {
+    setLogoutError('');
+    try {
+      logout();
+    } catch (error) {
+      setLogoutError(error.message);
+    }
+  }
+
   return (
     <>
       <AnnouncementBar />
@@ -26,10 +40,30 @@ function SiteHeader() {
                 {label}
               </a>
             ))}
-            <Link className="nav-link account-link" to="/login">Sign in</Link>
-            <Link className="header-cta" to="/register">Join us</Link>
+            {isLoading ? (
+              <span className="nav-status" role="status">Checking session…</span>
+            ) : isAuthenticated ? (
+              <>
+                <Link className="nav-link account-link" to="/account">
+                  {user.fullName}
+                </Link>
+                <button className="header-logout" type="button" onClick={handleLogout}>
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link className="nav-link account-link" to="/login">Sign in</Link>
+                <Link className="header-cta" to="/register">Join us</Link>
+              </>
+            )}
           </nav>
         </div>
+        {logoutError && (
+          <p className="header-auth-message" role="alert">
+            {logoutError}
+          </p>
+        )}
       </header>
     </>
   );

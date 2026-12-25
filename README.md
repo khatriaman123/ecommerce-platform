@@ -17,7 +17,7 @@ ecommerce-platform/
 │   ├── src/
 │   │   ├── assets/             # Imported images and other assets
 │   │   ├── components/         # Reusable interface components
-│   │   ├── context/            # Shared React state when needed
+│   │   ├── context/             # Authentication state provider
 │   │   ├── hooks/               # Reusable React hooks
 │   │   ├── pages/               # Page-level components
 │   │   ├── services/            # Frontend API communication
@@ -121,6 +121,10 @@ Example registration request:
 Public registration always assigns the `Customer` role and does not accept a role assignment from request input. Passwords are hashed with bcrypt; neither plaintext passwords nor password hashes are returned. Login attempts are rate-limited. Send the login token to `/api/auth/me` using `Authorization: Bearer <token>`.
 
 Protected routes use JWT authentication middleware. Role authorization middleware supports `Admin`, `Sales Person`, and `Customer`; there is no public Admin registration endpoint.
+
+The frontend connects to these endpoints through `VITE_API_BASE_URL`. Registration sends only `fullName`, `email`, and `password`; the server assigns the `Customer` role. Login stores the returned JWT in browser `localStorage`, then the frontend sends it as a Bearer token when it calls `/api/auth/me`. A `401` response clears the saved session. The minimal `/account` page is protected and displays the profile returned by the backend. The Forgot Password page remains a demo and does not send email.
+
+`localStorage` is accessible to JavaScript running on the page, so an XSS vulnerability could expose the saved token. This is a practical match for the current Bearer-token API, not the strongest possible session-storage design. Avoid injecting untrusted HTML, keep dependencies updated, and deploy with a strong Content Security Policy. Moving to `HttpOnly`, `Secure`, `SameSite` cookies would require a coordinated backend/API change and is not part of this milestone.
 
 Run the backend API tests (they connect to the configured MongoDB database and clean up their test users):
 
