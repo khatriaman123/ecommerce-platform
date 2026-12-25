@@ -56,11 +56,26 @@ In a terminal:
 ```powershell
 cd frontend
 npm install
-Copy-Item .env.example .env.local
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
 npm run dev
 ```
 
 Vite prints the local development URL (normally `http://localhost:5173`). The `VITE_API_BASE_URL` variable is the base URL reserved for frontend API calls. Vite exposes `VITE_` variables in browser code, so never put secrets in them.
+
+The frontend environment example sets `VITE_API_BASE_URL=http://localhost:5000/api`. Keep any real frontend environment values in the ignored `frontend/.env.local`; never put passwords, JWT secrets, MongoDB credentials, or other backend secrets in a `VITE_` variable.
+
+Frontend folders:
+
+```text
+frontend/src/
+├── assets/       # Images and other imported assets
+├── components/   # Shared layout and reusable UI
+├── context/      # Shared React state when needed
+├── hooks/        # Reusable React hooks
+├── pages/        # Home, Login, Register, and NotFound screens
+├── services/     # API configuration and later API calls
+└── utils/        # Small frontend helpers
+```
 
 ## Backend setup
 
