@@ -1,6 +1,6 @@
 # E-Commerce Platform
 
-A full-stack e-commerce project organized as one repository with separate React and Express applications. The backend provides MongoDB Atlas connectivity, user authentication, product management, customer cart and wishlist APIs, and Cash on Delivery order management.
+A full-stack e-commerce project organized as one repository with separate React and Express applications. The backend provides MongoDB Atlas connectivity, user authentication, product management, customer cart and wishlist APIs, and COD/Razorpay order management.
 
 ## Technology stack
 
@@ -14,6 +14,7 @@ A full-stack e-commerce project organized as one repository with separate React 
 ecommerce-platform/
 ├── frontend/
 │   ├── public/                 # Static files served as-is
+│   ├── vercel.json             # SPA route rewrites for direct links and refreshes
 │   ├── src/
 │   │   ├── assets/             # Imported images and other assets
 │   │   ├── components/         # Reusable interface components
@@ -62,7 +63,7 @@ npm run dev
 
 Vite prints the local development URL (normally `http://localhost:5173`). The `VITE_API_BASE_URL` variable is the base URL reserved for frontend API calls. Vite exposes `VITE_` variables in browser code, so never put secrets in them.
 
-The frontend environment example sets `VITE_API_BASE_URL=http://localhost:5000/api`. Keep any real frontend environment values in the ignored `frontend/.env.local`; never put passwords, JWT secrets, MongoDB credentials, or other backend secrets in a `VITE_` variable.
+The frontend environment example sets `VITE_API_BASE_URL=http://localhost:5000/api`. Keep local frontend values in the ignored `frontend/.env.local`; never put passwords, JWT secrets, MongoDB credentials, Razorpay secrets, or other backend secrets in a `VITE_` variable. Production builds require `VITE_API_BASE_URL` to be a public HTTPS backend URL and reject localhost URLs.
 
 Frontend folders:
 
@@ -88,7 +89,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm run dev
 ```
 
-The backend listens on `http://localhost:5000` by default. Nodemon restarts it when source files change. Set `MONGODB_URI`, `JWT_SECRET` (at least 32 characters), and `JWT_EXPIRES_IN` in `backend/.env`; `PORT` and `FRONTEND_URL` can also be changed there. Keep this file private and never use real values in `.env.example`.
+The backend listens on `http://localhost:5000` by default. Nodemon restarts it when source files change. Set `MONGODB_URI`, `JWT_SECRET` (at least 32 characters), and `JWT_EXPIRES_IN` in `backend/.env`. `PORT` and `FRONTEND_URL` can also be set there. Online payments additionally use the three server-side Razorpay variables documented below. Keep this file private and use placeholders only in committed `.env.example` files.
 
 Check that the backend is running by opening `http://localhost:5000/api/health` or running:
 
@@ -303,11 +304,102 @@ Run the frontend and backend in separate terminals. The frontend and backend hav
 
 Environment files such as `.env` and `.env.local` are ignored by Git. The `.env.example` files contain safe local defaults and can be committed. Never place real credentials in an example file.
 
-## Deployment layout
+## Production deployment (Vercel, Render, and MongoDB Atlas)
 
-The repository is prepared for independent deployment from the same GitHub repository:
+The monorepo deploys as two independent services from the same GitHub repository:
 
-- Vercel frontend Root Directory: `frontend`
-- Render backend Root Directory: `backend`
+```text
+GitHub repository
+├── frontend/  → Vercel static site (Vite build)
+└── backend/   → Render web service (Express API) → MongoDB Atlas
+```
 
-Configure deployment environment variables in each provider’s settings; do not commit deployment credentials.
+The browser calls the backend REST API using `VITE_API_BASE_URL`. Backend credentials stay in Render's environment settings and are never added to Vercel.
+
+### Vercel frontend
+
+1. Import the GitHub repository into Vercel.
+2. Set **Root Directory** to `frontend`.
+3. Use **Build Command** `npm run build` and **Output Directory** `dist` (the standard Vite output).
+4. Add this environment variable in the Vercel project's Production environment:
+
+   ```text
+   VITE_API_BASE_URL=https://<your-render-service>.onrender.com/api
+   ```
+
+   If the Render URL is not known yet, use `https://api.example.invalid/api` only to bootstrap the first frontend deployment, then replace it with the real Render URL and redeploy. Do not add MongoDB, JWT, or Razorpay secrets to Vercel. Preview deployments need their own intentional API/CORS configuration if they are used.
+
+`frontend/vercel.json` rewrites frontend paths to `index.html`, so refreshing routes such as `/products/slug`, `/checkout`, `/orders`, or `/manage/orders` returns the React application. Vite's production config fails the build if the API URL is missing, non-HTTPS, or points at a loopback host; the local development fallback is not used in production.
+
+### Render backend
+
+1. Create a Render Web Service from the same GitHub repository.
+2. Set **Root Directory** to `backend`.
+3. Set **Build Command** to `npm ci` and **Start Command** to `npm start`.
+4. Set `NODE_ENV=production` and the backend variables in Render's Environment settings. Render supplies `PORT`; the server validates it and listens on `0.0.0.0`.
+5. Set the Render health check path to `/api/health/db`. The public health URL is `https://<your-render-service>.onrender.com/api/health`; `/api/health` reports that the process is up, while `/api/health/db` also pings MongoDB and returns `503` if the database is unavailable.
+
+The production server validates MongoDB, JWT, frontend-origin, and port settings before listening. If any Razorpay variable is supplied, startup validates all three together; all may be omitted for an initial COD-capable deployment, but online payment and webhook requests remain unavailable until configured. It logs error types without printing environment values. Production CORS allows only the configured `FRONTEND_URL` origin (no wildcard); configure that value after the Vercel production URL is known. Render is behind a trusted proxy, so the API enables one proxy hop for correct client IP handling by login rate limiting.
+
+### Environment variables
+
+Set these in the provider dashboards, not in Git:
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `PORT` | Render (provided by the platform) | Port for the Express listener; local development defaults to `5000` |
+| `NODE_ENV` | Render | Set to `production` to enable production validation and proxy settings |
+| `MONGODB_URI` | Render | MongoDB Atlas connection string; treat as a credential |
+| `JWT_SECRET` | Render | Random private signing key, at least 32 characters |
+| `JWT_EXPIRES_IN` | Render | JWT lifetime, for example `1d` |
+| `FRONTEND_URL` | Render | Exact HTTPS origin of the Vercel production site, with no path |
+| `RAZORPAY_KEY_ID` | Render | Razorpay Test Mode Key ID |
+| `RAZORPAY_KEY_SECRET` | Render | Razorpay Test Mode server-side secret |
+| `RAZORPAY_WEBHOOK_SECRET` | Render | Secret configured for the Razorpay webhook |
+| `VITE_API_BASE_URL` | Vercel | Public HTTPS API base URL ending in `/api`; not a secret |
+
+Use placeholders only in documentation. The production server does not print these values. Configure all three Razorpay variables to enable online payments and signed webhooks; if any one is set, startup requires the complete set. Keep the integration in Test Mode until a separately approved live-payment rollout.
+
+### MongoDB Atlas
+
+1. Create a dedicated database and a database user for this application. Grant the user only the required `readWrite` access to that application database; do not use an Atlas organization/project owner credential.
+2. Copy the Atlas connection string into Render's `MONGODB_URI` setting. Replace its username, password, cluster host, and database name in the dashboard only. URL-encode special characters in the database username/password. Never paste the URI into source files, logs, screenshots, or Vercel settings.
+3. In Atlas **Network Access**, allow the outbound IP address(es) or ranges documented for this Render service/plan. Prefer a static outbound IP option when available. Do not open access to `0.0.0.0/0` merely to make deployment connect.
+4. Atlas supports replica sets, which are required by the transactional checkout, payment, and cancellation flows.
+
+Product images are currently supplied as image URLs; the project does not upload files to Cloudinary or local disk, so no upload service or persistent Render disk is required.
+
+### Razorpay Test Mode webhook
+
+After the Render service is deployed, configure the Razorpay **Test Mode** webhook URL:
+
+```text
+https://<your-render-service>.onrender.com/api/payments/razorpay/webhook
+```
+
+Subscribe to `payment.captured` and `payment.failed`. Copy the webhook signing secret shown by Razorpay into Render's `RAZORPAY_WEBHOOK_SECRET`, set the Test Mode key ID and key secret there as well, then redeploy/restart the service. Until all three Razorpay settings are present, Razorpay payment and webhook endpoints return an unavailable response. The Express route is registered before JSON parsing and uses the raw request body for HMAC verification. Do not invent a webhook secret or use the Razorpay API secret in its place.
+
+### Deployment validation and manual dashboard work
+
+The deployment URLs depend on one another. A safe setup order is: bootstrap Vercel with the temporary API URL above to obtain its production origin; create Render with `FRONTEND_URL` set to that exact origin and the required database/JWT variables; update Vercel to the real Render API URL; then configure the Razorpay webhook and add its three Test Mode variables to Render.
+
+The following actions must be completed manually in Vercel, Render, and Atlas: connect the repository, set each root directory and command, add environment variables, select the Vercel production origin for CORS, configure Atlas database/network access, set the Render health check, and register the Razorpay Test Mode webhook. This repository change does not create services, modify provider accounts, or deploy the application.
+
+For a local production-build check, set a safe placeholder API URL for that command:
+
+```powershell
+cd frontend
+$env:VITE_API_BASE_URL = "https://api.example.invalid/api"
+npm run build
+```
+
+The automated backend tests use mocks. They do not prove live Render connectivity, Atlas access, or Razorpay payments.
+
+Run the deployment configuration tests without external services:
+
+```powershell
+cd backend
+node --test test/deployment.test.js
+cd ..\frontend
+node --test test/deployment.test.js
+```

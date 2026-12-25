@@ -9,23 +9,23 @@ export class RazorpayConfigurationError extends Error {
   }
 }
 
-function requiredEnvironmentValue(name) {
-  const value = process.env[name]?.trim();
+function requiredEnvironmentValue(name, environment = process.env) {
+  const value = environment[name]?.trim();
   if (!value) {
     throw new RazorpayConfigurationError('Online payments are not configured.');
   }
   return value;
 }
 
-export function getRazorpayCredentials() {
+export function getRazorpayCredentials(environment = process.env) {
   return {
-    keyId: requiredEnvironmentValue('RAZORPAY_KEY_ID'),
-    keySecret: requiredEnvironmentValue('RAZORPAY_KEY_SECRET'),
+    keyId: requiredEnvironmentValue('RAZORPAY_KEY_ID', environment),
+    keySecret: requiredEnvironmentValue('RAZORPAY_KEY_SECRET', environment),
   };
 }
 
-export function getRazorpayWebhookSecret() {
-  return requiredEnvironmentValue('RAZORPAY_WEBHOOK_SECRET');
+export function getRazorpayWebhookSecret(environment = process.env) {
+  return requiredEnvironmentValue('RAZORPAY_WEBHOOK_SECRET', environment);
 }
 
 export function createRazorpayClient() {
