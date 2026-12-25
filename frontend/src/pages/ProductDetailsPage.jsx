@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import SafeImage from '../components/SafeImage.jsx';
+import ProductActions from '../components/ProductActions.jsx';
 import { getProduct } from '../services/productService.js';
 import formatPrice from '../utils/formatPrice.js';
 
@@ -78,6 +79,7 @@ function ProductDetailsPage() {
               ? `${product.stockQuantity} available`
               : 'Currently out of stock'}
           </p>
+          <ProductActions product={product} />
         </div>
       </article>
     </section>

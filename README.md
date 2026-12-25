@@ -1,6 +1,6 @@
 # E-Commerce Platform
 
-A full-stack e-commerce project organized as one repository with separate React and Express applications. The backend provides MongoDB Atlas connectivity, user authentication APIs, and product management endpoints.
+A full-stack e-commerce project organized as one repository with separate React and Express applications. The backend provides MongoDB Atlas connectivity, user authentication, product management, and customer cart and wishlist APIs.
 
 ## Technology stack
 
@@ -173,6 +173,41 @@ The complete backend test suite also runs the authentication tests, which connec
 ```powershell
 cd backend
 npm test
+```
+
+## Shopping cart and wishlist API
+
+Cart and wishlist data is stored in MongoDB for each signed-in Customer account. There is no guest-cart storage. All routes require `Authorization: Bearer <token>` and the backend verifies the account has the `Customer` role; Admin and Sales Person accounts cannot access these endpoints.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/cart` | Get the customer's cart and server-calculated totals |
+| `POST` | `/api/cart/items` | Add a product or increase its cart quantity |
+| `PATCH` | `/api/cart/items/:productId` | Set a cart item's quantity |
+| `DELETE` | `/api/cart/items/:productId` | Remove a product from the cart |
+| `DELETE` | `/api/cart` | Clear the cart |
+| `GET` | `/api/wishlist` | Get the customer's wishlist |
+| `POST` | `/api/wishlist/items` | Add an active product to the wishlist |
+| `DELETE` | `/api/wishlist/items/:productId` | Remove a product from the wishlist |
+
+Add a cart item with a product ID and an optional positive whole-number quantity (defaults to `1`):
+
+```json
+{
+  "productId": "65a1b2c3d4e5f67890123456",
+  "quantity": 2
+}
+```
+
+Update a cart item's quantity with `{"quantity": 3}`. The backend checks that the product is active and the requested quantity does not exceed current stock. Cart line prices and totals are calculated from the current product records; prices sent by a client are ignored. The cart does not reserve stock. If a product is deactivated or its stock falls below the saved quantity, the cart marks that line unavailable and excludes it from the subtotal. Remove deactivated products; reduce quantities when active products have less stock.
+
+Add a wishlist item with `{"productId": "65a1b2c3d4e5f67890123456"}`. Repeated requests do not create duplicate entries. A product must exist and be active when added. Items are stored by product reference, and the API returns current product details. The frontend cart and wishlist pages load this saved data after login and after refresh; signing out does not delete it.
+
+Run the cart and wishlist API tests without connecting to MongoDB:
+
+```powershell
+cd backend
+node --test test/cart-wishlist.test.js test/products.test.js
 ```
 
 ## Local development
