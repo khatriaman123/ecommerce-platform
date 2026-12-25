@@ -20,12 +20,23 @@ body {
 
 body,
 button,
+input,
 a {
   font-family: inherit;
 }
 
 a {
   color: inherit;
+}
+
+button,
+input {
+  font-size: inherit;
+}
+
+img {
+  display: block;
+  max-width: 100%;
 }
 
 ::selection {

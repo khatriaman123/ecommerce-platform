@@ -1,21 +1,20 @@
-import { Link } from 'react-router-dom';
+import BenefitsSection from '../components/BenefitsSection.jsx';
+import CategorySection from '../components/CategorySection.jsx';
+import FeaturedProducts from '../components/FeaturedProducts.jsx';
+import HeroSection from '../components/HeroSection.jsx';
+import NewsletterSection from '../components/NewsletterSection.jsx';
+import PromoBanner from '../components/PromoBanner.jsx';
 
 function HomePage() {
   return (
-    <section className="home-hero" aria-labelledby="home-heading">
-      <p className="eyebrow">A better way to shop</p>
-      <h1 id="home-heading">E-Commerce Platform</h1>
-      <p className="hero-copy">
-        A thoughtful storefront is taking shape. This foundation is ready for
-        the next steps in the shopping experience.
-      </p>
-      <div className="hero-actions">
-        <Link className="button-link" to="/register">Create an account</Link>
-        <Link className="button-link button-link-secondary" to="/login">
-          Sign in
-        </Link>
-      </div>
-    </section>
+    <div className="home-page">
+      <HeroSection />
+      <CategorySection />
+      <FeaturedProducts />
+      <PromoBanner />
+      <BenefitsSection />
+      <NewsletterSection />
+    </div>
   );
 }
 
