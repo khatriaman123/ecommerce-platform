@@ -1,6 +1,6 @@
 # E-Commerce Platform
 
-A full-stack e-commerce project organized as one repository with separate React and Express applications. The backend currently provides MongoDB Atlas connectivity and user authentication APIs.
+A full-stack e-commerce project organized as one repository with separate React and Express applications. The backend provides MongoDB Atlas connectivity, user authentication APIs, and product management endpoints.
 
 ## Technology stack
 
@@ -19,8 +19,8 @@ ecommerce-platform/
 │   │   ├── components/         # Reusable interface components
 │   │   ├── context/             # Authentication state provider
 │   │   ├── hooks/               # Reusable React hooks
-│   │   ├── pages/               # Page-level components
-│   │   ├── services/            # Frontend API communication
+│   │   ├── pages/               # Storefront, account, catalog, and admin screens
+│   │   ├── services/            # Authentication and product API communication
 │   │   ├── utils/               # Frontend helper functions
 │   │   ├── App.jsx              # Main React component
 │   │   └── main.jsx             # React application entry point
@@ -34,7 +34,7 @@ ecommerce-platform/
 │   │   ├── models/              # Mongoose database models
 │   │   ├── routes/              # REST API route definitions
 │   │   ├── services/            # Business logic and integrations
-│   │   ├── utils/               # Backend helper functions
+│   │   ├── utils/               # Backend validation and helper functions
 │   │   ├── app.js               # Express app configuration
 │   │   └── server.js            # Loads environment and starts the server
 │   ├── .env.example             # Backend environment variable reference
@@ -72,8 +72,8 @@ frontend/src/
 ├── components/   # Shared layout and reusable UI
 ├── context/      # Shared React state when needed
 ├── hooks/        # Reusable React hooks
-├── pages/        # Home, Login, Register, and NotFound screens
-├── services/     # API configuration and later API calls
+├── pages/        # Home, account, login, catalog, product, and admin screens
+├── services/     # API configuration and backend API calls
 └── utils/        # Small frontend helpers
 ```
 
@@ -126,7 +126,49 @@ The frontend connects to these endpoints through `VITE_API_BASE_URL`. Registrati
 
 `localStorage` is accessible to JavaScript running on the page, so an XSS vulnerability could expose the saved token. This is a practical match for the current Bearer-token API, not the strongest possible session-storage design. Avoid injecting untrusted HTML, keep dependencies updated, and deploy with a strong Content Security Policy. Moving to `HttpOnly`, `Secure`, `SameSite` cookies would require a coordinated backend/API change and is not part of this milestone.
 
-Run the backend API tests (they connect to the configured MongoDB database and clean up their test users):
+## Product API
+
+Product routes use the `/api/products` prefix. Public listing and detail endpoints return active products only. Product prices are numeric INR amounts; image URLs must use HTTPS. Product slugs are generated from product names and must be unique.
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/products` | Public | List active products |
+| `GET` | `/api/products/:id` | Public | Get one active product |
+| `GET` | `/api/products/admin` | Admin | List active and inactive products |
+| `POST` | `/api/products` | Admin | Create a product |
+| `PUT` | `/api/products/:id` | Admin | Replace product details |
+| `DELETE` | `/api/products/:id` | Admin | Deactivate a product |
+
+Use the login JWT with `Authorization: Bearer <token>` for Admin routes. The backend checks the user role; hiding Admin controls in the frontend is only a usability measure and does not replace server authorization. Customers and Sales Person accounts receive `403` for Admin operations.
+
+`GET /api/products` accepts `page`, `limit` (up to 100), `search`, `category`, and `sort` (`newest`, `price_asc`, or `price_desc`). Search uses product-name terms. Responses include `products` and pagination details. The Admin list accepts the same filters and `status=all|active|inactive`.
+
+Create and update requests use this shape (the `isActive` field is optional on creation and defaults to `true`):
+
+```json
+{
+  "name": "Studio Wireless Headphones",
+  "description": "Comfortable wireless headphones for everyday listening.",
+  "price": 7499,
+  "category": "Electronics",
+  "imageUrl": "https://example.com/headphones.jpg",
+  "stockQuantity": 24,
+  "isActive": true
+}
+```
+
+Products include `id`, `name`, generated `slug`, `description`, `price`, `category`, `imageUrl`, `stockQuantity`, `isActive`, and timestamps. Delete is a soft delete: it marks the item inactive so it disappears from the public catalog while preserving its record.
+
+The frontend catalog uses the configured `VITE_API_BASE_URL`. Add product-management environment values only in each service's private environment settings; no product image hosting credentials are needed for this URL-based milestone.
+
+Run the mock-based product API tests without connecting to MongoDB:
+
+```powershell
+cd backend
+node --test test/products.test.js
+```
+
+The complete backend test suite also runs the authentication tests, which connect to the configured MongoDB database and clean up their test users:
 
 ```powershell
 cd backend

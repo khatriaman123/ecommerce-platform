@@ -13,6 +13,7 @@ function SiteFooter() {
         </div>
         <div className="footer-column">
           <h2>Explore</h2>
+          <Link to="/products">Browse products</Link>
           <a href="/#featured-products">Featured finds</a>
           <a href="/#categories">Shop by category</a>
           <a href="/#benefits">Why shop with us</a>
