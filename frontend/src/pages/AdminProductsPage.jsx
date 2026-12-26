@@ -61,8 +61,8 @@ function AdminProductsPage() {
 
     try {
       if (editingProduct) {
-        await updateProduct(editingProduct.id, productData, token);
-        setMessage('Product updated.');
+        const result = await updateProduct(editingProduct.id, productData, token);
+        setMessage(result.warning || 'Product updated.');
       } else {
         await createProduct(productData, token);
         setMessage('Product added.');

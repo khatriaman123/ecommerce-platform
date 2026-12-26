@@ -42,6 +42,11 @@ const productSchema = new mongoose.Schema(
       maxlength: 2048,
       match: /^https:\/\/.+/i,
     },
+    imagePublicId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
     stockQuantity: {
       type: Number,
       required: true,

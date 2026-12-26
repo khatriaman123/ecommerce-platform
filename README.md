@@ -99,6 +99,23 @@ Invoke-RestMethod http://localhost:5000/api/health
 
 The endpoint returns a small JSON response with the backend status.
 
+### Cloudinary and Razorpay configuration
+
+Add the following values to the private `backend/.env` file, not to frontend environment variables or committed examples:
+
+```dotenv
+CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
+CLOUDINARY_API_KEY=your_cloudinary_api_key
+CLOUDINARY_API_SECRET=your_cloudinary_api_secret
+RAZORPAY_KEY_ID=your_razorpay_test_key_id
+RAZORPAY_KEY_SECRET=your_razorpay_test_key_secret
+RAZORPAY_WEBHOOK_SECRET=your_razorpay_webhook_secret
+```
+
+For local Razorpay testing, use a matching Test Mode key ID and key secret from your Razorpay account. The backend creates the payment order and verifies the captured payment; the browser receives only the public key ID. Configure a webhook secret when using Razorpay webhooks. Production validates the webhook secret whenever Razorpay credentials are configured. Never expose Cloudinary or Razorpay secrets in the frontend, source control, logs, or support requests.
+
+Cloudinary product-image uploads are optional; product images can also be entered as HTTPS URLs. The Admin product form sends the selected image to the authenticated backend, which validates and uploads it with the official Cloudinary SDK to `ecommerce/products`. The API secret never leaves the backend. Replaced Cloudinary images are removed only after the product record is updated.
+
 ## Authentication API
 
 All authentication routes are prefixed with `/api/auth`.
@@ -136,8 +153,8 @@ Product routes use the `/api/products` prefix. Public listing and detail endpoin
 | `GET` | `/api/products` | Public | List active products |
 | `GET` | `/api/products/:id` | Public | Get one active product |
 | `GET` | `/api/products/admin` | Admin | List active and inactive products |
-| `POST` | `/api/products` | Admin | Create a product |
-| `PUT` | `/api/products/:id` | Admin | Replace product details |
+| `POST` | `/api/products` | Admin | Create a product, optionally with an image file |
+| `PUT` | `/api/products/:id` | Admin | Replace product details and optionally its image |
 | `DELETE` | `/api/products/:id` | Admin | Deactivate a product |
 
 Use the login JWT with `Authorization: Bearer <token>` for Admin routes. The backend checks the user role; hiding Admin controls in the frontend is only a usability measure and does not replace server authorization. Customers and Sales Person accounts receive `403` for Admin operations.
@@ -158,15 +175,17 @@ Create and update requests use this shape (the `isActive` field is optional on c
 }
 ```
 
-Products include `id`, `name`, generated `slug`, `description`, `price`, `category`, `imageUrl`, `stockQuantity`, `isActive`, and timestamps. Delete is a soft delete: it marks the item inactive so it disappears from the public catalog while preserving its record.
+For an image-file request, send multipart form data with a `product` field containing the product JSON and an optional `image` file. Files must be JPEG, PNG, GIF, WebP, or AVIF and no larger than 5 MB. Existing HTTPS image URLs remain supported. Products include `id`, `name`, generated `slug`, `description`, `price`, `category`, `imageUrl`, optional `imagePublicId`, `stockQuantity`, `isActive`, and timestamps. Delete is a soft delete: it marks the item inactive so it disappears from the public catalog while preserving its record.
 
-The frontend catalog uses the configured `VITE_API_BASE_URL`. Add product-management environment values only in each service's private environment settings; no product image hosting credentials are needed for this URL-based milestone.
+The frontend catalog uses the configured `VITE_API_BASE_URL`. The product form previews the selected image, reports upload errors, and sends uploads through the backend. Product cards and cart, wishlist, and order views continue to use the saved `imageUrl`.
 
 Run the mock-based product API tests without connecting to MongoDB:
 
 ```powershell
 cd backend
 node --test test/products.test.js
+node --test test/product-image-upload.test.js
+node --test test/cloudinary.test.js
 ```
 
 The complete backend test suite also runs the authentication tests, which connect to the configured MongoDB database and clean up their test users:
@@ -353,6 +372,9 @@ Set these in the provider dashboards, not in Git:
 | `JWT_SECRET` | Render | Random private signing key, at least 32 characters |
 | `JWT_EXPIRES_IN` | Render | JWT lifetime, for example `1d` |
 | `FRONTEND_URL` | Render | Exact HTTPS origin of the Vercel production site, with no path |
+| `CLOUDINARY_CLOUD_NAME` | Render | Cloudinary account cloud name |
+| `CLOUDINARY_API_KEY` | Render | Cloudinary server-side API key |
+| `CLOUDINARY_API_SECRET` | Render | Cloudinary private API secret |
 | `RAZORPAY_KEY_ID` | Render | Razorpay Test Mode Key ID |
 | `RAZORPAY_KEY_SECRET` | Render | Razorpay Test Mode server-side secret |
 | `RAZORPAY_WEBHOOK_SECRET` | Render | Secret configured for the Razorpay webhook |
@@ -367,7 +389,7 @@ Use placeholders only in documentation. The production server does not print the
 3. In Atlas **Network Access**, allow the outbound IP address(es) or ranges documented for this Render service/plan. Prefer a static outbound IP option when available. Do not open access to `0.0.0.0/0` merely to make deployment connect.
 4. Atlas supports replica sets, which are required by the transactional checkout, payment, and cancellation flows.
 
-Product images are currently supplied as image URLs; the project does not upload files to Cloudinary or local disk, so no upload service or persistent Render disk is required.
+Uploaded product images are stored in Cloudinary under `ecommerce/products`; Multer holds files in memory only, with a 5 MB maximum, so no persistent Render disk is required. Configure all three Cloudinary variables in Render to enable image uploads.
 
 ### Razorpay Test Mode webhook
 

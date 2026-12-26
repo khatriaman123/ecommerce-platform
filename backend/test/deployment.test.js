@@ -66,6 +66,15 @@ test('production startup validates required settings without exposing values', (
     frontendOrigin: 'https://shop.example.com',
     port: 10000,
   });
+  assert.deepEqual(validateEnvironment({
+    ...productionEnvironment,
+    CLOUDINARY_CLOUD_NAME: 'shop-images',
+    CLOUDINARY_API_KEY: 'cloudinary-key',
+    CLOUDINARY_API_SECRET: 'cloudinary-secret',
+  }), {
+    frontendOrigin: 'https://shop.example.com',
+    port: 10000,
+  });
 
   assert.throws(
     () => validateEnvironment({
@@ -77,6 +86,15 @@ test('production startup validates required settings without exposing values', (
       error.message === 'Online payments are not configured.'
       && !error.message.includes('private-connection-placeholder')
     ),
+  );
+  assert.throws(
+    () => validateEnvironment({
+      ...productionEnvironment,
+      CLOUDINARY_CLOUD_NAME: 'shop-images',
+      CLOUDINARY_API_KEY: '',
+      CLOUDINARY_API_SECRET: '',
+    }),
+    (error) => error.message === 'Product image uploads are not configured.',
   );
   assert.throws(
     () => validateEnvironment({
