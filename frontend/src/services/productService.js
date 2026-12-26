@@ -18,10 +18,27 @@ function requireProduct(product) {
     || typeof product.price !== 'number'
     || typeof product.category !== 'string'
     || typeof product.imageUrl !== 'string'
+    || (
+      product.imagePublicId !== null
+      && typeof product.imagePublicId !== 'undefined'
+      && typeof product.imagePublicId !== 'string'
+    )
   ) {
     throw new ProductApiError('The server returned incomplete product data.');
   }
   return product;
+}
+
+function productRequestBody(productData) {
+  const { imageFile, ...product } = productData;
+  if (!imageFile) {
+    return product;
+  }
+
+  const formData = new FormData();
+  formData.append('product', JSON.stringify(product));
+  formData.append('image', imageFile);
+  return formData;
 }
 
 export async function getProducts(options = {}) {
@@ -59,7 +76,7 @@ export async function getProduct(id) {
 export async function createProduct(product, token) {
   const response = await request('/products', {
     method: 'POST',
-    body: product,
+    body: productRequestBody(product),
     token,
   });
   return requireProduct(response.product);
@@ -68,10 +85,13 @@ export async function createProduct(product, token) {
 export async function updateProduct(id, product, token) {
   const response = await request(`/products/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    body: product,
+    body: productRequestBody(product),
     token,
   });
-  return requireProduct(response.product);
+  return {
+    product: requireProduct(response.product),
+    warning: typeof response.warning === 'string' ? response.warning : null,
+  };
 }
 
 export async function deactivateProduct(id, token) {

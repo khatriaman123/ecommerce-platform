@@ -19,6 +19,7 @@ const originalMethods = {
   productCreate: Product.create,
   productCountDocuments: Product.countDocuments,
   productFind: Product.find,
+  productFindById: Product.findById,
   productFindByIdAndUpdate: Product.findByIdAndUpdate,
   productFindOne: Product.findOne,
 };
@@ -63,6 +64,7 @@ function restoreMethods() {
   Product.create = originalMethods.productCreate;
   Product.countDocuments = originalMethods.productCountDocuments;
   Product.find = originalMethods.productFind;
+  Product.findById = originalMethods.productFindById;
   Product.findByIdAndUpdate = originalMethods.productFindByIdAndUpdate;
   Product.findOne = originalMethods.productFindOne;
 }
@@ -287,6 +289,9 @@ test('product API enforces access, filtering, validation, and soft deletion', as
   await suite.test('Admin can update products with validators enabled', async () => {
     restoreMethods();
     let updateArguments;
+    Product.findById = async () => createProductDocument({
+      _id: new mongoose.Types.ObjectId(productId),
+    });
     Product.findByIdAndUpdate = async (...args) => {
       updateArguments = args;
       return createProductDocument({

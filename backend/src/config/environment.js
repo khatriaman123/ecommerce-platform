@@ -3,6 +3,7 @@ import {
   getRazorpayCredentials,
   getRazorpayWebhookSecret,
 } from './razorpay.js';
+import { getCloudinaryCredentials } from './cloudinary.js';
 
 const LOCAL_FRONTEND_ORIGIN = 'http://localhost:5173';
 
@@ -97,6 +98,15 @@ export function validateEnvironment(environment = process.env) {
   if (environment.NODE_ENV === 'production' && hasRazorpayConfiguration) {
     getRazorpayCredentials(environment);
     getRazorpayWebhookSecret(environment);
+  }
+
+  const hasCloudinaryConfiguration = [
+    environment.CLOUDINARY_CLOUD_NAME,
+    environment.CLOUDINARY_API_KEY,
+    environment.CLOUDINARY_API_SECRET,
+  ].some((value) => typeof value === 'string' && value.trim() !== '');
+  if (environment.NODE_ENV === 'production' && hasCloudinaryConfiguration) {
+    getCloudinaryCredentials(environment);
   }
 
   return { frontendOrigin, port };

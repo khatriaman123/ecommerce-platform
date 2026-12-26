@@ -10,10 +10,9 @@ const requiredFields = [
   'description',
   'price',
   'category',
-  'imageUrl',
   'stockQuantity',
 ];
-const allowedFields = new Set([...requiredFields, 'isActive']);
+const allowedFields = new Set([...requiredFields, 'imageUrl', 'isActive']);
 
 export function createProductSlug(name) {
   return name
@@ -24,7 +23,7 @@ export function createProductSlug(name) {
     .replace(/^-+|-+$/g, '');
 }
 
-export function validateProductInput(body) {
+export function validateProductInput(body, { allowMissingImageUrl = false } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { error: 'Provide a valid product object.' };
   }
@@ -34,6 +33,11 @@ export function validateProductInput(body) {
   }
 
   if (requiredFields.some((field) => !Object.hasOwn(body, field))) {
+    return { error: 'Complete all required product fields.' };
+  }
+  const hasImageUrl = typeof body.imageUrl !== 'undefined'
+    && body.imageUrl !== '';
+  if (!allowMissingImageUrl && !hasImageUrl) {
     return { error: 'Complete all required product fields.' };
   }
 
@@ -64,24 +68,26 @@ export function validateProductInput(body) {
     return { error: 'Choose a supported product category.' };
   }
 
-  if (typeof body.imageUrl !== 'string' || body.imageUrl.length > 2048) {
-    return { error: 'Provide a valid HTTPS product image URL.' };
-  }
-
   let imageUrl;
-  try {
-    const parsedUrl = new URL(body.imageUrl.trim());
-    if (
-      parsedUrl.protocol !== 'https:'
-      || !parsedUrl.hostname
-      || parsedUrl.username
-      || parsedUrl.password
-    ) {
+  if (hasImageUrl) {
+    if (typeof body.imageUrl !== 'string' || body.imageUrl.length > 2048) {
       return { error: 'Provide a valid HTTPS product image URL.' };
     }
-    imageUrl = parsedUrl.toString();
-  } catch {
-    return { error: 'Provide a valid HTTPS product image URL.' };
+
+    try {
+      const parsedUrl = new URL(body.imageUrl.trim());
+      if (
+        parsedUrl.protocol !== 'https:'
+        || !parsedUrl.hostname
+        || parsedUrl.username
+        || parsedUrl.password
+      ) {
+        return { error: 'Provide a valid HTTPS product image URL.' };
+      }
+      imageUrl = parsedUrl.toString();
+    } catch {
+      return { error: 'Provide a valid HTTPS product image URL.' };
+    }
   }
 
   if (
@@ -101,10 +107,12 @@ export function validateProductInput(body) {
     description,
     price: body.price,
     category: body.category,
-    imageUrl,
     stockQuantity: body.stockQuantity,
   };
 
+  if (imageUrl) {
+    product.imageUrl = imageUrl;
+  }
   if (Object.hasOwn(body, 'isActive')) {
     product.isActive = body.isActive;
   }

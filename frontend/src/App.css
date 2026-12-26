@@ -1478,6 +1478,16 @@
   grid-column: 1 / -1;
 }
 
+.product-image-preview {
+  display: block;
+  width: 9rem;
+  height: 9rem;
+  margin-top: 0.75rem;
+  border: 1px solid #e8e4dc;
+  border-radius: 0.6rem;
+  object-fit: cover;
+}
+
 .product-description-input {
   min-height: 7rem;
   resize: vertical;

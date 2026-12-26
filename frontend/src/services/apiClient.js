@@ -18,7 +18,8 @@ export async function request(
   } = {},
 ) {
   const headers = { Accept: 'application/json', ...additionalHeaders };
-  if (body !== undefined) {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body !== undefined && !isFormData) {
     headers['Content-Type'] = 'application/json';
   }
   if (token) {
@@ -30,7 +31,9 @@ export async function request(
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined
+        ? undefined
+        : isFormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(

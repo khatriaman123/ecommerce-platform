@@ -1,10 +1,13 @@
 import mongoose from 'mongoose';
+import { CloudinaryConfigurationError } from '../config/cloudinary.js';
 import Product from '../models/Product.js';
+import * as defaultImageService from '../services/cloudinary.service.js';
 import {
   createProductSlug,
   PRODUCT_CATEGORIES,
   validateProductInput,
 } from '../utils/productValidation.js';
+import { isSupportedProductImage } from '../utils/productImage.js';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 12;
@@ -100,6 +103,7 @@ function toProductResponse(product) {
     price: product.price,
     category: product.category,
     imageUrl: product.imageUrl,
+    imagePublicId: product.imagePublicId ?? null,
     stockQuantity: product.stockQuantity,
     isActive: product.isActive,
     createdAt: product.createdAt,
@@ -123,6 +127,230 @@ function sendProductError(response, error) {
   }
 
   return null;
+}
+
+function getProductInput(request) {
+  if (!request.is('multipart/form-data')) {
+    return { value: request.body };
+  }
+  if (typeof request.body?.product !== 'string') {
+    return { error: 'Provide product details with the image upload.' };
+  }
+  try {
+    return { value: JSON.parse(request.body.product) };
+  } catch {
+    return { error: 'Provide valid product details with the image upload.' };
+  }
+}
+
+function getValidatedProductInput(input, hasImageFile) {
+  if (
+    hasImageFile
+    && input.value
+    && typeof input.value === 'object'
+    && !Array.isArray(input.value)
+  ) {
+    return validateProductInput(
+      { ...input.value, imageUrl: '' },
+      { allowMissingImageUrl: true },
+    );
+  }
+  return validateProductInput(input.value, {
+    allowMissingImageUrl: hasImageFile,
+  });
+}
+
+async function uploadImage(request, response, imageService) {
+  if (!request.file) {
+    return { image: null };
+  }
+  if (!await isSupportedProductImage(request.file)) {
+    return {
+      response: response.status(400).json({
+        status: 'error',
+        message: 'The uploaded file is not a supported image.',
+      }),
+    };
+  }
+
+  try {
+    return {
+      image: await imageService.uploadProductImage(request.file.buffer),
+    };
+  } catch (error) {
+    if (error instanceof CloudinaryConfigurationError) {
+      return {
+        response: response.status(error.status).json({
+          status: 'error',
+          message: error.message,
+        }),
+      };
+    }
+    console.error('Cloudinary product image upload failed.');
+    return {
+      response: response.status(502).json({
+        status: 'error',
+        message: 'The product image could not be uploaded. Please try again.',
+      }),
+    };
+  }
+}
+
+async function removeImageAfterFailure(imageService, publicId) {
+  if (!publicId) {
+    return;
+  }
+  try {
+    await imageService.deleteProductImage(publicId);
+  } catch {
+    console.error('Cloudinary cleanup failed after a product save failure.');
+  }
+}
+
+async function createProductWithImages(request, response, imageService) {
+  const input = getProductInput(request);
+  if (input.error) {
+    return response.status(400).json({ status: 'error', message: input.error });
+  }
+  const { error, product } = getValidatedProductInput(
+    input,
+    Boolean(request.file),
+  );
+  if (error) {
+    return response.status(400).json({ status: 'error', message: error });
+  }
+
+  const uploadResult = await uploadImage(request, response, imageService);
+  if (uploadResult.response) {
+    return uploadResult.response;
+  }
+  const uploadedImage = uploadResult.image;
+  if (uploadedImage) {
+    product.imageUrl = uploadedImage.secureUrl;
+    product.imagePublicId = uploadedImage.publicId;
+  } else {
+    product.imagePublicId = null;
+  }
+
+  try {
+    const createdProduct = await Product.create({
+      ...product,
+      slug: createProductSlug(product.name),
+    });
+
+    return response.status(201).json({
+      status: 'ok',
+      product: toProductResponse(createdProduct),
+    });
+  } catch (createError) {
+    if (uploadedImage) {
+      await removeImageAfterFailure(imageService, uploadedImage.publicId);
+    }
+    const handledResponse = sendProductError(response, createError);
+    if (handledResponse) {
+      return handledResponse;
+    }
+    throw createError;
+  }
+}
+
+async function updateProductWithImages(request, response, imageService) {
+  if (!mongoose.isValidObjectId(request.params.id)) {
+    return response.status(400).json({
+      status: 'error',
+      message: 'Provide a valid product ID.',
+    });
+  }
+
+  const input = getProductInput(request);
+  if (input.error) {
+    return response.status(400).json({ status: 'error', message: input.error });
+  }
+  const { error, product } = getValidatedProductInput(
+    input,
+    Boolean(request.file),
+  );
+  if (error) {
+    return response.status(400).json({ status: 'error', message: error });
+  }
+
+  const existingProduct = await Product.findById(request.params.id);
+  if (!existingProduct) {
+    return response.status(404).json({
+      status: 'error',
+      message: 'Product not found.',
+    });
+  }
+
+  const uploadResult = await uploadImage(request, response, imageService);
+  if (uploadResult.response) {
+    return uploadResult.response;
+  }
+  const uploadedImage = uploadResult.image;
+  const previousPublicId = existingProduct.imagePublicId;
+  if (uploadedImage) {
+    product.imageUrl = uploadedImage.secureUrl;
+    product.imagePublicId = uploadedImage.publicId;
+  } else if (product.imageUrl === existingProduct.imageUrl) {
+    product.imagePublicId = previousPublicId ?? null;
+  } else {
+    product.imagePublicId = null;
+  }
+
+  let updatedProduct;
+  try {
+    updatedProduct = await Product.findByIdAndUpdate(
+      request.params.id,
+      { ...product, slug: createProductSlug(product.name) },
+      { new: true, runValidators: true },
+    );
+  } catch (updateError) {
+    if (uploadedImage) {
+      await removeImageAfterFailure(imageService, uploadedImage.publicId);
+    }
+    const handledResponse = sendProductError(response, updateError);
+    if (handledResponse) {
+      return handledResponse;
+    }
+    throw updateError;
+  }
+
+  if (!updatedProduct) {
+    if (uploadedImage) {
+      await removeImageAfterFailure(imageService, uploadedImage.publicId);
+    }
+    return response.status(404).json({
+      status: 'error',
+      message: 'Product not found.',
+    });
+  }
+
+  let warning;
+  if (previousPublicId && previousPublicId !== product.imagePublicId) {
+    try {
+      await imageService.deleteProductImage(previousPublicId);
+    } catch {
+      console.error('The previous Cloudinary product image could not be deleted.');
+      warning = 'Product updated, but the previous image could not be removed from Cloudinary.';
+    }
+  }
+
+  return response.status(200).json({
+    status: 'ok',
+    product: toProductResponse(updatedProduct),
+    ...(warning ? { warning } : {}),
+  });
+}
+
+export function createProductController(imageService = defaultImageService) {
+  return {
+    createProduct: (request, response) => (
+      createProductWithImages(request, response, imageService)
+    ),
+    updateProduct: (request, response) => (
+      updateProductWithImages(request, response, imageService)
+    ),
+  };
 }
 
 async function listProducts(request, response, { admin = false } = {}) {
@@ -188,71 +416,6 @@ export async function getProductById(request, response) {
     status: 'ok',
     product: toProductResponse(product),
   });
-}
-
-export async function createProduct(request, response) {
-  const { error, product } = validateProductInput(request.body);
-  if (error) {
-    return response.status(400).json({ status: 'error', message: error });
-  }
-
-  try {
-    const createdProduct = await Product.create({
-      ...product,
-      slug: createProductSlug(product.name),
-    });
-
-    return response.status(201).json({
-      status: 'ok',
-      product: toProductResponse(createdProduct),
-    });
-  } catch (createError) {
-    const handledResponse = sendProductError(response, createError);
-    if (handledResponse) {
-      return handledResponse;
-    }
-    throw createError;
-  }
-}
-
-export async function updateProduct(request, response) {
-  if (!mongoose.isValidObjectId(request.params.id)) {
-    return response.status(400).json({
-      status: 'error',
-      message: 'Provide a valid product ID.',
-    });
-  }
-
-  const { error, product } = validateProductInput(request.body);
-  if (error) {
-    return response.status(400).json({ status: 'error', message: error });
-  }
-
-  try {
-    const updatedProduct = await Product.findByIdAndUpdate(
-      request.params.id,
-      { ...product, slug: createProductSlug(product.name) },
-      { new: true, runValidators: true },
-    );
-
-    if (!updatedProduct) {
-      return response.status(404).json({
-        status: 'error',
-        message: 'Product not found.',
-      });
-    }
-
-    return response.status(200).json({
-      status: 'ok',
-      product: toProductResponse(updatedProduct),
-    });
-  } catch (updateError) {
-    const handledResponse = sendProductError(response, updateError);
-    if (handledResponse) {
-      return handledResponse;
-    }
-    throw updateError;
-  }
 }
 
 export async function deleteProduct(request, response) {
