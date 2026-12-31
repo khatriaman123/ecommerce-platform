@@ -467,6 +467,46 @@ test('Razorpay checkout endpoints reserve stock and require customer authorizati
       .send(checkoutDetails);
     assert.equal(unavailable.status, 503);
     assert.equal(unavailable.body.message, 'Online payments are not configured.');
+
+    configureMocks(createGateway({
+      async createOrder() {
+        const error = new Error(
+          'Authentication failed for rzp_test_secret123; customer=customer@example.com',
+        );
+        error.code = 'BAD_REQUEST_ERROR';
+        error.status = 401;
+        error.error = {
+          description: 'Invalid API credentials for customer@example.com',
+        };
+        throw error;
+      },
+    }));
+    const originalConsoleError = console.error;
+    const loggedDetails = [];
+    console.error = (...args) => loggedDetails.push(args);
+    let providerFailure;
+    try {
+      providerFailure = await authenticatedRequest('post', '/api/orders/razorpay')
+        .set('Idempotency-Key', idempotencyKey)
+        .send(checkoutDetails);
+    } finally {
+      console.error = originalConsoleError;
+    }
+    assert.equal(providerFailure.status, 502);
+    assert.equal(
+      providerFailure.body.message,
+      'Online payment could not be started. Please try again.',
+    );
+    assert.equal(loggedDetails.length, 1);
+    assert.deepEqual(loggedDetails[0][1], {
+      message: 'Authentication failed for [REDACTED_KEY]; customer=[REDACTED_EMAIL]',
+      code: 'BAD_REQUEST_ERROR',
+      status: 401,
+      description: 'Invalid API credentials for [REDACTED_EMAIL]',
+    });
+    const serializedLog = JSON.stringify(loggedDetails);
+    assert.equal(serializedLog.includes('rzp_test_secret123'), false);
+    assert.equal(serializedLog.includes('customer@example.com'), false);
   });
 });
 
