@@ -82,6 +82,10 @@ export function getPort(environment = process.env) {
   return port;
 }
 
+export function getTrustProxySetting(environment = process.env) {
+  return environment.NODE_ENV === 'production' ? 1 : false;
+}
+
 export function validateEnvironment(environment = process.env) {
   if (!environment.MONGODB_URI?.trim()) {
     throw new Error('MONGODB_URI must be configured.');

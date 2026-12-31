@@ -4,6 +4,7 @@ import {
   getCorsOrigin,
   getFrontendOrigin,
   getPort,
+  getTrustProxySetting,
   validateEnvironment,
 } from '../src/config/environment.js';
 
@@ -22,6 +23,8 @@ const productionEnvironment = {
 test('deployment configuration constrains the frontend origin and port', () => {
   assert.equal(getFrontendOrigin({}), 'http://localhost:5173');
   assert.equal(getCorsOrigin({ NODE_ENV: 'production' }), false);
+  assert.equal(getTrustProxySetting({}), false);
+  assert.equal(getTrustProxySetting({ NODE_ENV: 'production' }), 1);
   assert.equal(
     getFrontendOrigin({
       NODE_ENV: 'production',

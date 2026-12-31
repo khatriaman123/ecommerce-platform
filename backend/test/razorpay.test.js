@@ -19,6 +19,10 @@ import {
   verifyPaymentSignature,
   verifyWebhookSignature,
 } from '../src/config/razorpay.js';
+import {
+  createOrder,
+  fetchPayment,
+} from '../src/services/razorpay.service.js';
 
 const customerId = new mongoose.Types.ObjectId().toString();
 const otherCustomerId = new mongoose.Types.ObjectId().toString();
@@ -345,6 +349,11 @@ test('Razorpay configuration validates credentials, signatures, and paise amount
   process.env.RAZORPAY_KEY_ID = 'rzp_test_public_key';
   process.env.RAZORPAY_KEY_SECRET = 'test-secret';
   process.env.RAZORPAY_WEBHOOK_SECRET = 'webhook-secret';
+
+  await suite.test('exports the order and payment functions used by the controller', () => {
+    assert.equal(typeof createOrder, 'function');
+    assert.equal(typeof fetchPayment, 'function');
+  });
 
   await suite.test('converts rupees to safe integer paise', () => {
     assert.equal(toPaise(10.25), 1025);
