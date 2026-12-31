@@ -221,6 +221,42 @@ function providerOrderIsValid(providerOrder, expectedAmount) {
     && providerOrder.currency === 'INR';
 }
 
+function safeRazorpayLogText(value) {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  return value
+    .replace(/\brzp(?:_[a-z]+)*_[A-Za-z0-9]+\b/gi, '[REDACTED_KEY]')
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~-]+\b/gi, '$1 [REDACTED_TOKEN]')
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[REDACTED_EMAIL]')
+    .replace(/(\b(?:phone|mobile|customer(?:_|\s)?(?:id|email|phone))\b\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+    .replace(/(\b(?:api[_ -]?key|key[_ -]?secret|webhook[_ -]?secret|authorization|password|token)\b\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+    .slice(0, 512);
+}
+
+function razorpayOrderErrorDetails(error) {
+  const details = {};
+  const message = safeRazorpayLogText(error?.message);
+  const code = error?.code ?? error?.error?.code ?? error?.response?.data?.error?.code;
+  const status = error?.status
+    ?? error?.statusCode
+    ?? error?.response?.status
+    ?? error?.response?.statusCode
+    ?? error?.response?.data?.status;
+  const description = safeRazorpayLogText(
+    error?.error?.description
+      ?? error?.response?.data?.error?.description
+      ?? error?.response?.data?.description
+      ?? error?.description,
+  );
+
+  if (message) details.message = message;
+  if (typeof code === 'string' || typeof code === 'number') details.code = code;
+  if (typeof status === 'string' || typeof status === 'number') details.status = status;
+  if (description) details.description = description;
+  return details;
+}
+
 async function createProviderOrder(order, gateway, keyId, response) {
   let amount;
   try {
@@ -241,9 +277,12 @@ async function createProviderOrder(order, gateway, keyId, response) {
       receipt: `${order.orderNumber}-${randomUUID().slice(0, 8)}`,
       notes: { localOrderId: order._id.toString() },
     });
-  } catch {
+  } catch (error) {
     await releaseUnlinkedReservation(order._id);
-    console.error('Razorpay order creation failed.');
+    console.error(
+      'Razorpay order creation failed.',
+      razorpayOrderErrorDetails(error),
+    );
     return response.status(502).json({
       status: 'error',
       message: 'Online payment could not be started. Please try again.',
