@@ -69,8 +69,15 @@ function createToken(id) {
 }
 
 function createCart(data) {
-  const cart = new Cart(data);
+  const cart = Cart.hydrate({
+    _id: new mongoose.Types.ObjectId(),
+    customerId: data.customerId,
+    items: data.items instanceof Map
+      ? Object.fromEntries(data.items.entries())
+      : data.items,
+  });
   cart.save = async function saveCart() {
+    await this.validate();
     storedCart = this;
     return this;
   };
@@ -188,6 +195,46 @@ test('cart and wishlist schemas enforce customer ownership and quantities', asyn
   });
   await cart.validate();
 
+  const oldDeletion = new Cart({
+    customerId,
+    items: new Map([[firstProductId, 2]]),
+  });
+  oldDeletion.items.delete(firstProductId);
+  await assert.rejects(
+    oldDeletion.validate(),
+    (error) => error.errors[`items.${firstProductId}`]?.kind === 'required',
+  );
+
+  const fullyRemoved = Cart.hydrate({
+    _id: new mongoose.Types.ObjectId(),
+    customerId,
+    items: { [firstProductId]: 2 },
+  });
+  fullyRemoved.items = new Map();
+  fullyRemoved.markModified('items');
+  await fullyRemoved.validate();
+
+  const partiallyRemoved = Cart.hydrate({
+    _id: new mongoose.Types.ObjectId(),
+    customerId,
+    items: { [firstProductId]: 3 },
+  });
+  const remainingItems = new Map(partiallyRemoved.items.entries());
+  remainingItems.set(firstProductId, 1);
+  partiallyRemoved.items = remainingItems;
+  partiallyRemoved.markModified('items');
+  await partiallyRemoved.validate();
+  assert.equal(partiallyRemoved.items.get(firstProductId), 1);
+
+  const invalidRemainingQuantity = Cart.hydrate({
+    _id: new mongoose.Types.ObjectId(),
+    customerId,
+    items: { [firstProductId]: 3 },
+  });
+  invalidRemainingQuantity.items = new Map([[firstProductId, 0]]);
+  invalidRemainingQuantity.markModified('items');
+  await assert.rejects(invalidRemainingQuantity.validate());
+
   const invalidCart = new Cart({
     customerId,
     items: new Map([[firstProductId, 0.5]]),
@@ -256,12 +303,28 @@ test('cart and wishlist APIs authenticate Customer access and use product data',
     assert.equal(update.status, 200);
     assert.equal(update.body.cart.total, 54.5);
 
+    storedCart = Cart.hydrate({
+      _id: storedCart._id,
+      customerId,
+      items: {
+        [firstProductId]: 4,
+        [secondProductId]: 3,
+      },
+    });
+    storedCart.save = async function saveCart() {
+      await this.validate();
+      storedCart = this;
+      return this;
+    };
+
     const remove = await request(app)
       .delete(`/api/cart/items/${secondProductId}`)
       .set('Authorization', `Bearer ${token}`);
     assert.equal(remove.status, 200);
     assert.equal(remove.body.cart.items.length, 1);
     assert.equal(remove.body.cart.total, 41);
+    await storedCart.validate();
+    assert.equal(storedCart.items.has(secondProductId), false);
 
     const clear = await request(app)
       .delete('/api/cart')

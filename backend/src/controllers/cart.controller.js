@@ -220,7 +220,12 @@ export async function removeCartItem(request, response) {
     });
   }
 
-  cart.items.delete(productId);
+  cart.items = new Map(
+    [...cart.items.entries()].filter(
+      ([itemProductId]) => itemProductId.toString() !== productId,
+    ),
+  );
+  cart.markModified('items');
   await cart.save();
   return respondWithCart(request, response);
 }
