@@ -5,7 +5,10 @@ import test from 'node:test';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import request from 'supertest';
-import { errorHandler } from '../src/middleware/error.middleware.js';
+import {
+  errorHandler,
+  getMongooseValidationDiagnostic,
+} from '../src/middleware/error.middleware.js';
 import { createPaymentController } from '../src/controllers/payment.controller.js';
 import Cart from '../src/models/Cart.js';
 import Order from '../src/models/Order.js';
@@ -393,6 +396,128 @@ test('Razorpay configuration validates credentials, signatures, and paise amount
     assert.equal(verifyWebhookSignature(rawBody, '0'.repeat(64)), false);
     assert.equal(getRazorpayWebhookSecret(), 'webhook-secret');
   });
+});
+
+test('Mongoose validation diagnostics identify models and fields without sensitive values', () => {
+  const orderError = new mongoose.Error.ValidationError();
+  orderError.modelName = 'Order';
+  orderError.validationOperation = 'save';
+  orderError.stack = 'STACK_SECRET_ORDER';
+  orderError.errors = {
+    paymentStatus: {
+      path: 'paymentStatus',
+      kind: 'enum',
+      properties: {
+        message: "'SECRET_PAYMENT_STATUS' is not valid; pay_sensitive123",
+      },
+    },
+  };
+
+  const orderDiagnostic = getMongooseValidationDiagnostic(orderError);
+  assert.deepEqual(orderDiagnostic, {
+    modelName: 'Order',
+    operation: 'save',
+    validationFields: [{
+      path: 'paymentStatus',
+      kind: 'enum',
+      message: 'This field has an unsupported value.',
+    }],
+  });
+
+  const cartError = new mongoose.Error.ValidationError();
+  cartError.modelName = 'Cart';
+  cartError.validationOperation = 'save';
+  cartError.stack = 'STACK_SECRET_CART';
+  cartError.errors = {
+    'items.product_quantity': {
+      path: 'items.product_quantity',
+      kind: 'validate',
+      properties: {
+        message: 'customer@example.com supplied quantity 99',
+      },
+    },
+  };
+
+  const cartDiagnostic = getMongooseValidationDiagnostic(cartError);
+  assert.deepEqual(cartDiagnostic, {
+    modelName: 'Cart',
+    operation: 'save',
+    validationFields: [{
+      path: 'items.product_quantity',
+      kind: 'validate',
+      message: 'This field failed validation.',
+    }],
+  });
+
+  const originalConsoleError = console.error;
+  const logged = [];
+  let response;
+  console.error = (...args) => logged.push(args);
+  try {
+    response = {
+      headersSent: false,
+      status(statusCode) {
+        this.statusCode = statusCode;
+        return this;
+      },
+      json(body) {
+        this.body = body;
+        return this;
+      },
+    };
+    errorHandler(orderError, {}, response, () => {});
+    errorHandler(cartError, {}, response, () => {});
+  } finally {
+    console.error = originalConsoleError;
+  }
+
+  assert.equal(response.statusCode, 500);
+  assert.equal(response.body.message, 'Request failed.');
+  assert.equal(JSON.stringify(logged).includes('SECRET_PAYMENT_STATUS'), false);
+  assert.equal(JSON.stringify(logged).includes('pay_sensitive123'), false);
+  assert.equal(JSON.stringify(logged).includes('customer@example.com'), false);
+  assert.equal(JSON.stringify(logged).includes('99'), false);
+  assert.equal(JSON.stringify(logged).includes('STACK_SECRET_ORDER'), false);
+  assert.equal(JSON.stringify(logged).includes('STACK_SECRET_CART'), false);
+  assert.equal(JSON.stringify(logged).includes('Cart'), true);
+  assert.equal(JSON.stringify(logged).includes('Order'), true);
+});
+
+test('error handler does not expose errors after response headers are sent', () => {
+  const error = new mongoose.Error.ValidationError(
+    null,
+    'SECRET_REJECTED_VALUE',
+  );
+  error.stack = 'INTERNAL_STACK_SECRET';
+
+  const originalConsoleError = console.error;
+  const logged = [];
+  let endCalled = false;
+  let nextCalled = false;
+  console.error = (...args) => logged.push(args);
+  try {
+    errorHandler(
+      error,
+      {},
+      {
+        headersSent: true,
+        end() {
+          endCalled = true;
+        },
+      },
+      () => {
+        nextCalled = true;
+      },
+    );
+  } finally {
+    console.error = originalConsoleError;
+  }
+
+  assert.equal(endCalled, true);
+  assert.equal(nextCalled, false);
+  assert.deepEqual(logged, [['Request failed after response headers were sent.']]);
+  assert.equal(JSON.stringify(logged).includes('SECRET_REJECTED_VALUE'), false);
+  assert.equal(JSON.stringify(logged).includes('INTERNAL_STACK_SECRET'), false);
 });
 
 test('Razorpay checkout endpoints reserve stock and require customer authorization', async (suite) => {

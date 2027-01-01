@@ -187,7 +187,15 @@ async function reserveExistingOrder(orderId, customerId) {
     order.stockDeducted = true;
     order.paymentStatus = 'pending';
     order.razorpayOrderCreating = true;
-    await order.save({ session });
+    try {
+      await order.save({ session });
+    } catch (error) {
+      if (error instanceof mongoose.Error.ValidationError) {
+        error.modelName = 'Order';
+        error.validationOperation = 'save';
+      }
+      throw error;
+    }
     return order;
   });
 }
@@ -209,7 +217,15 @@ async function releaseUnlinkedReservation(orderId) {
     order.stockDeducted = false;
     order.paymentStatus = 'failed';
     order.razorpayOrderCreating = false;
-    await order.save({ session });
+    try {
+      await order.save({ session });
+    } catch (error) {
+      if (error instanceof mongoose.Error.ValidationError) {
+        error.modelName = 'Order';
+        error.validationOperation = 'save';
+      }
+      throw error;
+    }
   });
 }
 
@@ -345,7 +361,15 @@ async function clearPurchasedCartItems(order, session) {
       cart.items.set(productId, currentQuantity - item.quantity);
     }
   }
-  await cart.save({ session });
+  try {
+    await cart.save({ session });
+  } catch (error) {
+    if (error instanceof mongoose.Error.ValidationError) {
+      error.modelName = 'Cart';
+      error.validationOperation = 'save';
+    }
+    throw error;
+  }
 }
 
 function paymentMatchesOrder(payment, order, paymentId, gateway) {
@@ -402,7 +426,15 @@ async function finalizeCapturedPayment(order, payment) {
     currentOrder.razorpayPaymentId = payment.id;
     currentOrder.razorpayLastPaymentId = payment.id;
     currentOrder.razorpayLastPaymentStatus = undefined;
-    await currentOrder.save({ session });
+    try {
+      await currentOrder.save({ session });
+    } catch (error) {
+      if (error instanceof mongoose.Error.ValidationError) {
+        error.modelName = 'Order';
+        error.validationOperation = 'save';
+      }
+      throw error;
+    }
     await clearPurchasedCartItems(currentOrder, session);
     return currentOrder;
   });
@@ -429,7 +461,15 @@ async function markPaymentFailed(order, payment) {
     currentOrder.paymentStatus = 'failed';
     currentOrder.razorpayLastPaymentId = payment.id;
     currentOrder.razorpayLastPaymentStatus = 'failed';
-    await currentOrder.save({ session });
+    try {
+      await currentOrder.save({ session });
+    } catch (error) {
+      if (error instanceof mongoose.Error.ValidationError) {
+        error.modelName = 'Order';
+        error.validationOperation = 'save';
+      }
+      throw error;
+    }
     return currentOrder;
   });
 }
@@ -669,7 +709,15 @@ export function createPaymentController(gateway = defaultGateway) {
     if (order.razorpayOrderId && order.stockDeducted) {
       if (order.paymentStatus === 'failed') {
         order.paymentStatus = 'pending';
-        await order.save();
+        try {
+          await order.save();
+        } catch (error) {
+          if (error instanceof mongoose.Error.ValidationError) {
+            error.modelName = 'Order';
+            error.validationOperation = 'save';
+          }
+          throw error;
+        }
       }
       let amount;
       try {
