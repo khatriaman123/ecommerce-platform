@@ -352,15 +352,18 @@ async function clearPurchasedCartItems(order, session) {
     return;
   }
 
+  const remainingItems = new Map(cart.items.entries());
   for (const item of order.items) {
     const productId = item.productId.toString();
-    const currentQuantity = Number(cart.items.get(productId) || 0);
+    const currentQuantity = Number(remainingItems.get(productId) || 0);
     if (currentQuantity === item.quantity) {
-      cart.items.delete(productId);
+      remainingItems.delete(productId);
     } else if (currentQuantity > item.quantity) {
-      cart.items.set(productId, currentQuantity - item.quantity);
+      remainingItems.set(productId, currentQuantity - item.quantity);
     }
   }
+  cart.items = remainingItems;
+  cart.markModified('items');
   try {
     await cart.save({ session });
   } catch (error) {

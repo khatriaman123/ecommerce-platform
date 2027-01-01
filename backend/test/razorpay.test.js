@@ -175,12 +175,13 @@ function createGateway(overrides = {}) {
 }
 
 function configureMocks(gateway = createGateway()) {
-  storedCart = {
+  storedCart = Cart.hydrate({
     customerId: new mongoose.Types.ObjectId(customerId),
-    items: new Map([[productId, 2]]),
-    async save() {
-      return this;
-    },
+    items: { [productId]: 2 },
+  });
+  storedCart.save = async function saveCart() {
+    await this.validate();
+    return this;
   };
   storedOrders = [];
   products = new Map([[
@@ -693,6 +694,19 @@ test('payment verification checks signatures and finalizes captured payments onc
     assert.equal(second.body.order.paymentStatus, 'paid');
     assert.equal(storedCart.items.get(productId), 1);
     assert.equal(products.get(productId).stockQuantity, 6);
+    assert.equal(order.paymentStatus, 'paid');
+  });
+
+  await suite.test('fully removes purchased cart items and can save the Cart', async () => {
+    configureMocks();
+    const order = seedPendingPayment();
+
+    const result = await authenticatedRequest('post', '/api/orders/razorpay/verify')
+      .send(paymentVerificationBody());
+
+    assert.equal(result.status, 200);
+    assert.equal(storedCart.items.has(productId), false);
+    await storedCart.validate();
     assert.equal(order.paymentStatus, 'paid');
   });
 });
